@@ -36,6 +36,30 @@ body { @apply bg-paper text-ink font-sans antialiased; }
 .animate-float { animation: float-y 6s ease-in-out infinite; }
 .animate-float-slow { animation: float-y 8s ease-in-out infinite; }
 
+/* Pixel dissolve: a checkerboard mask that coarsens while the element blurs out (stepped, so it reads as "pixels"). */
+@keyframes pixel-out {
+  0%   { opacity: 1; filter: blur(0); transform: scale(1); -webkit-mask-image: none; mask-image: none; }
+  40%  { opacity: .85; filter: blur(1px); transform: scale(.98);
+         -webkit-mask-image: repeating-conic-gradient(#000 0 25%, transparent 0 50%); mask-image: repeating-conic-gradient(#000 0 25%, transparent 0 50%);
+         -webkit-mask-size: 4px 4px; mask-size: 4px 4px; }
+  75%  { opacity: .45; filter: blur(3px); transform: scale(.95);
+         -webkit-mask-image: repeating-conic-gradient(#000 0 25%, transparent 0 50%); mask-image: repeating-conic-gradient(#000 0 25%, transparent 0 50%);
+         -webkit-mask-size: 10px 10px; mask-size: 10px 10px; }
+  100% { opacity: 0; filter: blur(6px); transform: scale(.92); }
+}
+@keyframes pixel-in {
+  0%   { opacity: 0; filter: blur(6px); transform: scale(.92); }
+  30%  { opacity: .45; filter: blur(3px); transform: scale(.95);
+         -webkit-mask-image: repeating-conic-gradient(#000 0 25%, transparent 0 50%); mask-image: repeating-conic-gradient(#000 0 25%, transparent 0 50%);
+         -webkit-mask-size: 10px 10px; mask-size: 10px 10px; }
+  65%  { opacity: .85; filter: blur(1px); transform: scale(.99);
+         -webkit-mask-image: repeating-conic-gradient(#000 0 25%, transparent 0 50%); mask-image: repeating-conic-gradient(#000 0 25%, transparent 0 50%);
+         -webkit-mask-size: 4px 4px; mask-size: 4px 4px; }
+  100% { opacity: 1; filter: blur(0); transform: scale(1); -webkit-mask-image: none; mask-image: none; }
+}
+.animate-pixel-out { animation: pixel-out .45s steps(5, end) both; }
+.animate-pixel-in  { animation: pixel-in .55s steps(6, end) both; }
+
 .glass {
   background: linear-gradient(160deg, rgba(255,255,255,.92), rgba(255,255,255,.6));
   backdrop-filter: blur(14px);
