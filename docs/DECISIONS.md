@@ -22,3 +22,9 @@
    model inventing a spacing error). Overlaps with rule issues are dropped, and AI
    failures fall back to rules. Sarvam docs were unreachable from the dev
    container; the API shape was taken from the installed `sarvamai` SDK (0.1.50).
+9. **ONNX Runtime instead of PyTorch for the detector** — PyTorch's PyPI wheel
+   pulls several GB of CUDA libraries; ONNX Runtime is ~15 MB and runs GPT-2 on
+   the free CPU Space. The model is pinned to a commit so calibration stays valid.
+10. **Headline = share of text in AI-like paragraphs** (Grammarly-style "% of
+    text"), plus a word-weighted mean probability kept in the API. Threshold is
+    never below 0.5, so tuning can only make the detector more cautious.

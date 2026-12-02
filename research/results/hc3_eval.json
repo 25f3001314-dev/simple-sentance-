@@ -1,0 +1,47 @@
+{
+  "dataset": "Hello-SimpleAI/HC3 (human vs ChatGPT answers), 5 domains",
+  "model": "Xenova/gpt2",
+  "method": "Fast-DetectGPT analytic criterion, sampling model = scoring model, logistic calibration",
+  "n_calibration": 600,
+  "n_test": 600,
+  "seconds_per_text_cpu": 0.356,
+  "calibration": {
+    "slope": 3.226743877659083,
+    "intercept": -8.625704963731303
+  },
+  "test": {
+    "roc_auc": 0.9928,
+    "expected_calibration_error": 0.0187,
+    "at_0.5": {
+      "threshold": 0.5,
+      "precision": 0.9661,
+      "recall": 0.95,
+      "f1": 0.958,
+      "false_positive_rate": 0.0333,
+      "false_negative_rate": 0.05,
+      "tp": 285,
+      "fp": 10,
+      "fn": 15,
+      "tn": 290
+    },
+    "at_conservative_threshold": {
+      "threshold": 0.3875,
+      "precision": 0.9631,
+      "recall": 0.9567,
+      "f1": 0.9599,
+      "false_positive_rate": 0.0367,
+      "false_negative_rate": 0.0433,
+      "tp": 287,
+      "fp": 11,
+      "fn": 13,
+      "tn": 289
+    },
+    "per_domain_roc_auc": {
+      "finance": 0.9986,
+      "medicine": 0.9975,
+      "open_qa": 0.99,
+      "wiki_csai": 1.0,
+      "reddit_eli5": 0.9911
+    }
+  }
+}

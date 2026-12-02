@@ -1,9 +1,10 @@
 """Runs all analysers over a document's paragraphs and builds the stored result."""
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from app.core.config import get_settings
-from app.services.ai_detection.base import MIN_WORDS_FOR_DETECTION, AIDetector
+from app.services.ai_detection.base import AIDetector
 from app.services.grammar.base import GrammarChecker
 from app.services.grammar.basic_rules import BasicRuleChecker
 from app.services.grammar.combined import CombinedChecker
@@ -26,9 +27,23 @@ def build_grammar_checker(use_ai: bool = False) -> GrammarChecker:
     return primary
 
 
+_detector_lock = threading.Lock()
+_detector: AIDetector | None = None
+
+
 def build_ai_detector() -> AIDetector | None:
-    """No validated detector is wired in yet (Phase 5). Returns None."""
-    return None
+    """Load the AI detector once per process (the model is ~500 MB). None if not configured."""
+    global _detector
+    model_dir = get_settings().ai_detector_model_dir
+    if model_dir is None or not (model_dir / "onnx" / "model.onnx").is_file():
+        return None
+    with _detector_lock:
+        if _detector is None:
+            from app.services.ai_detection.fast_detectgpt import Calibration, FastDetectGPTDetector, OnnxCausalLM
+
+            logger.info("Loading AI detector model")
+            _detector = FastDetectGPTDetector(OnnxCausalLM(model_dir), Calibration.load())
+    return _detector
 
 
 def run_grammar(paragraphs: list[dict], checker: GrammarChecker) -> dict:
@@ -68,17 +83,23 @@ def run_ai_detection(paragraphs: list[dict], detector: AIDetector | None) -> dic
             "overall_ai_probability": None,
             "paragraphs": [],
         }
-    eligible = [(p["index"], p["text"]) for p in paragraphs if len(p["text"].split()) >= MIN_WORDS_FOR_DETECTION]
-    results = detector.detect(eligible)
+    results = detector.detect([(p["index"], p["text"]) for p in paragraphs])
     scored = [r for r in results if r.ai_probability is not None]
-    # Word-weighted mean so long paragraphs count proportionally.
     words = {p["index"]: len(p["text"].split()) for p in paragraphs}
-    total = sum(words[r.paragraph_index] for r in scored)
-    overall = (sum(r.ai_probability * words[r.paragraph_index] for r in scored) / total) if total else None
+    scored_words = sum(words[r.paragraph_index] for r in scored)
+    total_words = sum(words.values())
+    ai_words = sum(words[r.paragraph_index] for r in scored if r.ai_probability >= detector.ai_threshold)
+    # Word-weighted mean so long paragraphs count proportionally.
+    overall = (sum(r.ai_probability * words[r.paragraph_index] for r in scored) / scored_words) if scored_words else None
     return {
         "status": "ok",
         "detector": detector.name,
+        "ai_threshold": detector.ai_threshold,
+        # Grammarly-style headline: share of analysed text in AI-like paragraphs.
+        "ai_text_share": (ai_words / scored_words) if scored_words else None,
         "overall_ai_probability": overall,
+        # Share of the document long enough to be scored at all.
+        "coverage": (scored_words / total_words) if total_words else 0.0,
         "paragraphs": [r.__dict__ for r in results],
     }
 

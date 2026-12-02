@@ -13,7 +13,7 @@ const NAV = [
 const FEATURES = [
   { title: 'Grammar & spelling', body: 'Agreement, tense, articles, punctuation and spelling — each issue explained, never silently changed.', tag: 'Proofreading' },
   { title: 'Clarity & style', body: 'Wordy phrases, overlong sentences and readability, kept separate from real errors.', tag: 'Writing quality' },
-  { title: 'AI-content analysis', body: 'Paragraph-level estimates from open, research-backed detectors — with confidence and limits shown.', tag: 'In development' },
+  { title: 'AI-content analysis', body: 'See what share of your text looks AI-generated, paragraph by paragraph — from an open, evaluated detector, with its limits shown.', tag: 'AI detection' },
   { title: 'Private by design', body: 'Your documents stay on our server. Nothing is sent to third-party AI services without your consent.', tag: 'Security' },
 ]
 

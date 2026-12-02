@@ -12,8 +12,11 @@ _Last updated: 2026-12-02_
   words, space before punctuation, capitalisation, wordy phrases, long
   sentences) work offline; a LanguageTool client is used when
   `LEXIS_LANGUAGETOOL_URL` is set.
-- **AI detection**: interface and API contract only. Returns
-  `status: not_configured`; the UI shows "in development", never a fake score.
+- **AI detection**: Fast-DetectGPT with GPT-2 (ONNX, CPU), calibrated on HC3.
+  Shows "% of text that appears AI-generated" + per-paragraph highlights.
+  Strong on ChatGPT-3.5 text, weaker on GPT-4, poor on paraphrased text —
+  see MODEL_EVALUATION.md. Enabled when `LEXIS_AI_DETECTOR_MODEL_DIR` is set
+  (the Docker image downloads the pinned model).
 - **Frontend** (React + Vite + Tailwind): ad-style intro animation, landing
   page, login/register, dashboard, upload, documents list, analysis workspace
   (inline highlights, accept/dismiss, filters), settings, methodology;
@@ -28,8 +31,7 @@ _Last updated: 2026-12-02_
 - Not yet measured: latency/cost on long documents, rate limits.
 
 ## Not done yet / next
-1. Phase 5 — AI detection (see IMPLEMENTATION_PLAN.md). Needs Hugging Face
-   access from the runtime environment; it was blocked in the dev container.
+1. Improve AI detection on newer models and paraphrased text (MODEL_EVALUATION.md, "Next steps").
 2. OCR for scanned PDFs (Tesseract).
 3. Rate limiting, Alembic migrations, periodic cleanup of stored uploads.
 4. PDF report export and a DOCX corrected-document export.

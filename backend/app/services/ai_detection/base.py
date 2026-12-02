@@ -26,5 +26,6 @@ class ParagraphDetection:
 
 class AIDetector(Protocol):
     name: str
+    ai_threshold: float  # paragraphs at or above this probability count as AI-like
 
     def detect(self, paragraphs: list[tuple[int, str]]) -> list[ParagraphDetection]: ...

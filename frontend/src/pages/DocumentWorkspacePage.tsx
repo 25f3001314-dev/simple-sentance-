@@ -8,7 +8,8 @@ import { HighlightedParagraph } from '../features/documents/HighlightedParagraph
 import { CATEGORY_STYLES, issueKey, type Decisions } from '../features/documents/issues'
 import { downloadCorrected, downloadReport } from '../features/documents/report'
 import { StatusBadge } from '../features/documents/StatusBadge'
-import { api, type DocumentDetail, type GrammarIssue } from '../services/api'
+import { api, type DocumentDetail, type GrammarIssue, type ParagraphDetection } from '../services/api'
+import { formatPercent } from '../utils/format'
 
 const POLL_INTERVAL_MS = 1500
 type Tab = 'grammar' | 'ai'
@@ -34,6 +35,12 @@ export function DocumentWorkspacePage() {
   }, [processing, load])
 
   const issues = useMemo(() => doc?.analysis?.grammar.issues ?? [], [doc])
+  const detections = useMemo(() => {
+    const map = new Map<number, ParagraphDetection>()
+    for (const d of doc?.analysis?.ai_detection.paragraphs ?? []) map.set(d.paragraph_index, d)
+    return map
+  }, [doc])
+  const aiThreshold = doc?.analysis?.ai_detection.ai_threshold ?? 0.5
   const openIssues = issues.filter((i) => !decisions[issueKey(i)] && (filter === 'all' || i.severity === filter))
 
   const decide = (issue: GrammarIssue, decision: 'accepted' | 'rejected') => {
@@ -88,7 +95,7 @@ export function DocumentWorkspacePage() {
           <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Grammar errors" value={doc.analysis.grammar.error_count} />
             <Stat label="Suggestions" value={doc.analysis.grammar.suggestion_count} />
-            <Stat label="AI-likeness" value={doc.analysis.ai_detection.overall_ai_probability === null ? '—' : `${Math.round(doc.analysis.ai_detection.overall_ai_probability * 100)}%`} hint={doc.analysis.ai_detection.status === 'not_configured' ? 'Coming soon' : 'Estimate'} />
+            <Stat label="AI-like text" value={formatPercent(doc.analysis.ai_detection.ai_text_share)} hint={doc.analysis.ai_detection.status === 'not_configured' ? 'Not available' : 'Estimate'} />
             <Stat label="Resolved" value={`${Object.keys(decisions).length}/${issues.length}`} />
           </div>
 
@@ -102,7 +109,8 @@ export function DocumentWorkspacePage() {
             {/* Document text */}
             <article className="rounded-3xl border border-ink/10 bg-white p-6 sm:p-10">
               {doc.paragraphs.map((p, i) => (
-                <section key={p.index} className="mb-5">
+                <section key={p.index} id={`para-${p.index}`}
+                  className={`mb-5 transition ${tab === 'ai' && (detections.get(p.index)?.ai_probability ?? -1) >= aiThreshold ? '-mx-3 rounded-xl border-l-4 border-violet-400 bg-violet-50 px-3 py-1' : ''}`}>
                   {(i === 0 || doc.paragraphs[i - 1].page !== p.page) && (
                     <p className="mb-3 text-[10px] font-semibold uppercase tracking-widest text-ink/35">Page {p.page}</p>
                   )}
@@ -139,7 +147,7 @@ export function DocumentWorkspacePage() {
                   </div>
                 </div>
               ) : (
-                <AIDetectionPanel doc={doc} />
+                <AIDetectionPanel doc={doc} threshold={aiThreshold} />
               )}
             </aside>
           </div>
@@ -188,31 +196,58 @@ function IssueCard({ issue, text, active, onSelect, onDecide }: {
   )
 }
 
-function AIDetectionPanel({ doc }: { doc: DocumentDetail }) {
+function AIDetectionPanel({ doc, threshold }: { doc: DocumentDetail; threshold: number }) {
   const ai = doc.analysis!.ai_detection
   if (ai.status === 'not_configured') {
     return (
       <div className="mt-4 rounded-3xl border border-ink/10 bg-white p-6">
         <div className="grid size-10 place-items-center rounded-xl bg-violet-100 text-violet-700">◎</div>
-        <h3 className="mt-4 font-serif text-2xl">AI-content analysis is in development</h3>
+        <h3 className="mt-4 font-serif text-2xl">AI-content analysis is not available</h3>
         <p className="mt-2 text-sm text-ink/60">{ai.message}</p>
-        <p className="mt-4 text-xs text-ink/45">Planned detectors: Fast-DetectGPT and Binoculars, calibrated on a held-out evaluation set. <Link to="/app/methodology" className="underline">Read the methodology</Link>.</p>
       </div>
     )
   }
+  const scrollTo = (index: number) => document.getElementById(`para-${index}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   return (
-    <div className="mt-4 space-y-3 rounded-3xl border border-ink/10 bg-white p-6">
-      <p className="text-xs text-ink/50">Detector: {ai.detector}</p>
-      <p className="font-serif text-5xl">{ai.overall_ai_probability === null ? '—' : `${Math.round(ai.overall_ai_probability * 100)}%`}</p>
-      <p className="text-xs text-ink/50">Estimated AI-likeness. Not proof of authorship.</p>
-      <ul className="space-y-2 pt-2">
-        {ai.paragraphs.map((p) => (
-          <li key={p.paragraph_index} className="flex items-center justify-between text-xs">
-            <span>Paragraph {p.paragraph_index + 1}</span>
-            <span className="text-ink/60">{p.ai_probability === null ? (p.reason ?? 'Not classifiable') : `${Math.round(p.ai_probability * 100)}%`}</span>
-          </li>
-        ))}
+    <div className="mt-4 space-y-4 rounded-3xl border border-ink/10 bg-white p-6">
+      <div>
+        <p className="font-serif text-6xl">{formatPercent(ai.ai_text_share)}</p>
+        <p className="mt-1 text-sm text-ink/70">of this text appears AI-generated</p>
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink/10">
+          <div className="h-full rounded-full bg-violet-500" style={{ width: formatPercent(ai.ai_text_share ?? 0) }} />
+        </div>
+        <p className="mt-2 text-[11px] text-ink/45">
+          {formatPercent(ai.coverage)} of the document was long enough to analyse · AI-like paragraphs are highlighted.
+        </p>
+      </div>
+
+      <ul className="space-y-1.5">
+        {ai.paragraphs.map((p) => {
+          const aiLike = p.ai_probability !== null && p.ai_probability >= threshold
+          return (
+            <li key={p.paragraph_index}>
+              <button onClick={() => scrollTo(p.paragraph_index)} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-paper">
+                <span className="w-20 shrink-0 text-ink/60">Paragraph {p.paragraph_index + 1}</span>
+                {p.ai_probability === null ? (
+                  <span className="text-ink/40">{p.reason ?? 'Not classified'}</span>
+                ) : (
+                  <>
+                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/10">
+                      <span className={`block h-full rounded-full ${aiLike ? 'bg-violet-500' : 'bg-ink/30'}`} style={{ width: formatPercent(p.ai_probability) }} />
+                    </span>
+                    <span className={`w-20 shrink-0 whitespace-nowrap text-right ${aiLike ? 'font-semibold text-violet-700' : 'text-ink/55'}`}>{aiLike ? 'AI-like' : 'Human-like'}</span>
+                  </>
+                )}
+              </button>
+            </li>
+          )
+        })}
       </ul>
+
+      <p className="rounded-xl bg-paper p-3 text-[11px] leading-relaxed text-ink/55">
+        This is a statistical estimate ({ai.detector}), not proof of authorship. Formal academic writing can look AI-like,
+        and edited AI text can look human. <Link to="/app/methodology" className="underline">How it works</Link>
+      </p>
     </div>
   )
 }

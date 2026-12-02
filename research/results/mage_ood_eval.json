@@ -1,0 +1,39 @@
+{
+  "dataset": "yaful/MAGE OOD test sets (unseen GPT-4 text; paraphrased variant)",
+  "calibration": "HC3 (unchanged)",
+  "max_words": 250,
+  "sets": {
+    "gpt4": {
+      "n": 300,
+      "roc_auc": 0.9079,
+      "at_shipped_threshold": {
+        "threshold": 0.5,
+        "precision": 0.8605,
+        "recall": 0.74,
+        "f1": 0.7957,
+        "false_positive_rate": 0.12,
+        "false_negative_rate": 0.26,
+        "tp": 111,
+        "fp": 18,
+        "fn": 39,
+        "tn": 132
+      }
+    },
+    "gpt4_paraphrased": {
+      "n": 300,
+      "roc_auc": 0.5732,
+      "at_shipped_threshold": {
+        "threshold": 0.5,
+        "precision": 0.4706,
+        "recall": 0.1067,
+        "f1": 0.1739,
+        "false_positive_rate": 0.12,
+        "false_negative_rate": 0.8933,
+        "tp": 16,
+        "fp": 18,
+        "fn": 134,
+        "tn": 132
+      }
+    }
+  }
+}

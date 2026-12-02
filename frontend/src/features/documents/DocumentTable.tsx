@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { DocumentSummary } from '../../services/api'
-import { formatBytes, formatDate } from '../../utils/format'
+import { formatBytes, formatDate, formatPercent } from '../../utils/format'
 import { StatusBadge } from './StatusBadge'
 
 export function DocumentTable({ documents }: { documents: DocumentSummary[] }) {
@@ -17,6 +17,11 @@ export function DocumentTable({ documents }: { documents: DocumentSummary[] }) {
               <p className="truncate text-sm font-medium">{d.original_filename}</p>
               <p className="text-xs text-ink/45">{formatDate(d.created_at)} · {formatBytes(d.size_bytes)}{d.word_count ? ` · ${d.word_count.toLocaleString()} words` : ''}</p>
             </div>
+            {d.ai_text_share !== null && (
+              <span className="hidden rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-medium text-violet-700 sm:inline" title="Share of text that appears AI-generated">
+                AI {formatPercent(d.ai_text_share)}
+              </span>
+            )}
             <StatusBadge status={d.status} />
           </Link>
         </li>

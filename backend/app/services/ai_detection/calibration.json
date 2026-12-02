@@ -1,0 +1,7 @@
+{
+  "model_repo": "Xenova/gpt2",
+  "slope": 3.226743877659083,
+  "intercept": -8.625704963731303,
+  "ai_threshold": 0.5,
+  "source": "research/results/hc3_eval.json"
+}

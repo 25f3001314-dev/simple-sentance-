@@ -23,7 +23,8 @@ _READ_CHUNK = 1024 * 1024
 
 
 def _summary(doc: Document) -> DocumentSummary:
-    return DocumentSummary(id=doc.id, original_filename=doc.original_filename, file_type=doc.file_type,
+    ai_share = ((doc.analysis or {}).get("ai_detection") or {}).get("ai_text_share")
+    return DocumentSummary(ai_text_share=ai_share,id=doc.id, original_filename=doc.original_filename, file_type=doc.file_type,
                            size_bytes=doc.size_bytes, page_count=doc.page_count, word_count=doc.word_count,
                            status=doc.status, ai_proofreading=doc.ai_proofreading, created_at=doc.created_at)
 

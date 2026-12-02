@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     # Optional external grammar server (self-hosted LanguageTool). Empty = disabled.
     languagetool_url: str = ""
 
+    # Folder holding the ONNX GPT-2 export (tokenizer.json + onnx/model.onnx) for
+    # AI-content detection. None = detection disabled. Set in the Docker image.
+    ai_detector_model_dir: Path | None = None
+
     # Optional AI proofreading (Sarvam AI). Read from SARVAM_API_KEY, without the
     # LEXIS_ prefix, so the same variable works for scripts and the app.
     sarvam_api_key: str = Field(default="", validation_alias="SARVAM_API_KEY")

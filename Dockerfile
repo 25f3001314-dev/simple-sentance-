@@ -16,12 +16,22 @@ RUN useradd -m -u 1000 app
 WORKDIR /home/app/backend
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
+
+# AI-content detector model: GPT-2 ONNX export (MIT licence), pinned to a commit
+# so results match the calibration in backend/app/services/ai_detection/calibration.json.
+ARG GPT2_REPO=Xenova/gpt2
+ARG GPT2_REVISION=bf2c7f02e0b826c60d03af341171bde20893da66
+RUN python -c "import os, urllib.request; \
+base='https://huggingface.co/${GPT2_REPO}/resolve/${GPT2_REVISION}/'; \
+dest='/home/app/models/gpt2'; os.makedirs(dest + '/onnx', exist_ok=True); \
+[urllib.request.urlretrieve(base + f, f'{dest}/{f}') for f in ('tokenizer.json', 'onnx/model.onnx')]"
 COPY backend/app ./app
 COPY --from=frontend /build/dist /home/app/frontend-dist
 
 # Free Spaces storage is not persistent: data in /tmp is lost on restart.
 ENV LEXIS_ENVIRONMENT=production \
     LEXIS_FRONTEND_DIST=/home/app/frontend-dist \
+    LEXIS_AI_DETECTOR_MODEL_DIR=/home/app/models/gpt2 \
     LEXIS_DATABASE_URL=sqlite:////tmp/lexis.db \
     LEXIS_UPLOAD_DIR=/tmp/lexis-uploads \
     LEXIS_CORS_ORIGINS='[]'

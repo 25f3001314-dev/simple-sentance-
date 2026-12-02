@@ -21,6 +21,8 @@ export interface DocumentSummary {
   word_count: number
   status: DocumentStatus
   ai_proofreading: boolean
+  /** 0..1 share of analysed text in AI-like paragraphs; null if detection unavailable. */
+  ai_text_share: number | null
   created_at: string
 }
 
@@ -54,6 +56,9 @@ export interface Analysis {
     status: 'ok' | 'not_configured'
     message?: string
     detector?: string
+    ai_threshold?: number
+    ai_text_share?: number | null
+    coverage?: number
     overall_ai_probability: number | null
     paragraphs: ParagraphDetection[]
   }

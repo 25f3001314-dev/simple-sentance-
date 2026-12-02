@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — 2026-12-02
+- AI-content detection: Fast-DetectGPT (GPT-2, ONNX Runtime, CPU) with HC3
+  calibration; "% of text AI-like" on dashboard, document list and workspace;
+  per-paragraph scores and highlights. Evaluation in docs/MODEL_EVALUATION.md.
+
 ## 0.2.0 — 2026-12-02
 - Optional AI proofreading with Sarvam AI, merged with rule results and verified
   against the source text; AI badge on issues; opt-in on upload.

@@ -42,6 +42,7 @@ class DocumentSummary(BaseModel):
     word_count: int
     status: str
     ai_proofreading: bool
+    ai_text_share: float | None = None  # 0..1, None when detection unavailable
     created_at: datetime
 
 
