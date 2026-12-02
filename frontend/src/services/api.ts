@@ -40,6 +40,11 @@ export interface GrammarIssue {
   source: string
 }
 
+export interface WritingContext {
+  document: { domain: string; topic: string; english_variety: string; key_terms: string[] }
+  key_points: Record<string, string[]>
+}
+
 export interface ParagraphDetection { paragraph_index: number; ai_probability: number | null; reason: string | null }
 
 export interface Analysis {
@@ -51,6 +56,8 @@ export interface Analysis {
     error_count: number
     suggestion_count: number
     by_category: Record<string, number>
+    /** Present when AI proofreading ran: document domain/topic and each paragraph's key points. */
+    context?: WritingContext | null
   }
   ai_detection: {
     status: 'ok' | 'not_configured'

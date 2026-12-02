@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { HighlightedParagraph } from '../features/documents/HighlightedParagraph'
 import { CATEGORY_STYLES, issueKey, type Decisions } from '../features/documents/issues'
+import { IssuePopover } from '../features/documents/IssuePopover'
 import { downloadCorrected, downloadReport } from '../features/documents/report'
 import { StatusBadge } from '../features/documents/StatusBadge'
 import { api, type DocumentDetail, type GrammarIssue, type ParagraphDetection } from '../services/api'
@@ -41,12 +42,14 @@ export function DocumentWorkspacePage() {
     return map
   }, [doc])
   const aiThreshold = doc?.analysis?.ai_detection.ai_threshold ?? 0.5
-  const openIssues = issues.filter((i) => !decisions[issueKey(i)] && (filter === 'all' || i.severity === filter))
+  const openIssues = issues.filter((i) => decisions[issueKey(i)] === undefined && (filter === 'all' || i.severity === filter))
+  const writingContext = doc?.analysis?.grammar.context
 
-  const decide = (issue: GrammarIssue, decision: 'accepted' | 'rejected') => {
-    setDecisions((d) => ({ ...d, [issueKey(issue)]: decision }))
+  const decide = (issue: GrammarIssue, decision: 'accepted' | 'rejected', choice = 0) => {
+    setDecisions((d) => ({ ...d, [issueKey(issue)]: decision === 'accepted' ? { accepted: choice } : 'rejected' }))
     setSelected(null)
   }
+  const closePopover = useCallback(() => setSelected(null), [])
 
   if (error) return <p className="rounded-2xl bg-red-50 p-6 text-sm text-red-700">{error}</p>
   if (!doc) return <p className="text-sm text-ink/50">Loading document…</p>
@@ -115,7 +118,11 @@ export function DocumentWorkspacePage() {
                     <p className="mb-3 text-[10px] font-semibold uppercase tracking-widest text-ink/35">Page {p.page}</p>
                   )}
                   <HighlightedParagraph paragraph={p} issues={issues.filter((x) => x.paragraph_index === p.index)}
-                    decisions={decisions} selectedKey={selected ? issueKey(selected) : null} onSelect={(x) => { setTab('grammar'); setSelected(x) }} />
+                    decisions={decisions} selectedKey={selected ? issueKey(selected) : null} onSelect={(x) => { setTab('grammar'); setSelected(x) }}
+                    renderPopover={(x) => (
+                      <IssuePopover issue={x} original={p.text.slice(x.offset, x.offset + x.length)} context={writingContext}
+                        onAccept={(choice) => decide(x, 'accepted', choice)} onDismiss={() => decide(x, 'rejected')} onClose={closePopover} />
+                    )} />
                 </section>
               ))}
             </article>
@@ -184,6 +191,7 @@ function IssueCard({ issue, text, active, onSelect, onDecide }: {
       <p className="mt-2 text-sm">
         <span className="text-ink/45 line-through">{original.length > 60 ? `${original.slice(0, 60)}…` : original}</span>
         {issue.replacements[0] !== undefined && <> → <span className="font-semibold text-lime-800">{issue.replacements[0]}</span></>}
+        {issue.replacements.length > 1 && <span className="ml-1 text-[11px] text-ink/40">+{issue.replacements.length - 1} more</span>}
       </p>
       <p className="mt-1 text-xs text-ink/55">{issue.message}</p>
       <div className="mt-3 flex gap-2">

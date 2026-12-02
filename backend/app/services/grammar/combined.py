@@ -20,6 +20,20 @@ class CombinedChecker:
         self._ai = ai
         self.name = f"{primary.name}+{ai.name}"
 
+    def prepare(self, paragraphs: list[dict]) -> None:
+        """Give the AI checker document-level context; failure just means less context."""
+        prepare = getattr(self._ai, "prepare", None)
+        if prepare is None:
+            return
+        try:
+            prepare(paragraphs)
+        except Exception:
+            logger.warning("AI proofreading could not read document context; checking without it")
+
+    def notes(self) -> dict | None:
+        notes = getattr(self._ai, "notes", None)
+        return notes() if notes else None
+
     def check(self, paragraph_index: int, text: str) -> list[GrammarIssue]:
         issues = self._primary.check(paragraph_index, text)
         try:

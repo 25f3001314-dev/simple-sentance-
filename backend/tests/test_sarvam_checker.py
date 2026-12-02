@@ -69,3 +69,70 @@ def test_combined_prefers_rules_and_survives_ai_failure():
 
     failing = CombinedChecker(BasicRuleChecker(), SarvamChecker(FakeClient(RuntimeError("timeout"))))
     assert {i.source for i in failing.check(0, TEXT)} == {"basic-rules"}
+
+
+class SequenceClient(FakeClient):
+    """Returns successive replies (first call = document context, then paragraphs) and records prompts."""
+
+    def __init__(self, *replies: str):
+        super().__init__("")
+        self.prompts: list[str] = []
+        queue = list(replies)
+
+        def completions(**kwargs):
+            self.calls += 1
+            self.prompts.append(kwargs["messages"][-1]["content"])
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=queue.pop(0)))])
+
+        self.chat = SimpleNamespace(completions=completions)
+
+
+MEDICAL = "Patients recieved 25 mg of salbutamol in the ICU and their FEV1 improved in a important way."
+
+
+def test_unsafe_fixes_are_dropped_and_alternatives_kept():
+    context = json.dumps({"domain": "medical", "topic": "asthma treatment", "english_variety": "British",
+                          "key_terms": ["salbutamol", "FEV1", "not-in-text"]})
+    reply = json.dumps({"key_points": ["Salbutamol improved lung function"], "issues": [
+        {"original": "recieved", "replacement": "received", "category": "spelling", "confidence": "high"},
+        {"original": "25 mg", "replacement": "50 mg", "category": "grammar"},  # changes a number
+        {"original": "salbutamol", "replacement": "albuterol", "category": "spelling"},  # protected term
+        {"original": "ICU", "replacement": "intensive care", "category": "spelling"},  # different word
+        {"original": "their", "replacement": "there", "confidence": "low"},  # model unsure
+        {"original": "in a important way", "replacement": "substantially", "category": "clarity",
+         "alternatives": ["significantly", "substantially", "in an important way"]},
+    ]})
+    checker = SarvamChecker(SequenceClient(context, reply))
+    checker.prepare([{"index": 0, "text": MEDICAL}])
+    issues = checker.check(0, MEDICAL)
+
+    assert [(MEDICAL[i.offset:i.offset + i.length], i.replacements) for i in issues] == [
+        ("recieved", ["received"]),
+        ("in a important way", ["substantially", "significantly", "in an important way"]),
+    ]
+    assert checker.context.domain == "medical"
+    assert checker.context.key_terms == ["FEV1", "salbutamol"]  # invented term dropped
+    assert checker.notes()["key_points"] == {"0": ["Salbutamol improved lung function"]}
+
+
+def test_paragraph_prompt_carries_context_and_neighbours():
+    paragraphs = [{"index": 0, "text": "Asthma is a chronic disease of the airways."},
+                  {"index": 1, "text": "Sleep loss makes the symptoms of asthma worse at night."},
+                  {"index": 2, "text": "Chronotype describes when a person prefers to sleep."}]
+    context = json.dumps({"domain": "medical", "topic": "sleep and asthma", "key_terms": ["Chronotype"]})
+    client = SequenceClient(context, _reply())
+    checker = SarvamChecker(client)
+    checker.prepare(paragraphs)
+    checker.check(1, paragraphs[1]["text"])
+
+    prompt = client.prompts[-1]
+    assert "Document domain: medical." in prompt and "Protected terms (never change): Chronotype" in prompt
+    assert "Previous paragraph (context only): Asthma is" in prompt
+    assert "Next paragraph (context only): Chronotype" in prompt
+    assert prompt.endswith("PARAGRAPH TO CHECK:\n" + paragraphs[1]["text"])
+
+
+def test_combined_survives_context_failure():
+    combined = CombinedChecker(BasicRuleChecker(), SarvamChecker(FakeClient(RuntimeError("timeout"))))
+    combined.prepare([{"index": 0, "text": TEXT}])  # must not raise
+    assert combined.notes()["document"]["domain"] == "general"

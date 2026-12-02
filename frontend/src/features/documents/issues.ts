@@ -1,8 +1,15 @@
 /** Helpers for grammar issues: stable keys, colours, and applying accepted fixes. */
 import type { GrammarIssue, Paragraph } from '../../services/api'
 
-export type Decision = 'accepted' | 'rejected'
+/** 'rejected', or accepted with the index of the chosen replacement (0 = best suggestion). */
+export type Decision = 'rejected' | { accepted: number }
 export type Decisions = Record<string, Decision>
+
+/** The replacement text the user accepted for this issue, or null if not accepted. */
+export function acceptedText(issue: GrammarIssue, decision: Decision | undefined): string | null {
+  if (!decision || decision === 'rejected') return null
+  return issue.replacements[decision.accepted] ?? null
+}
 
 export const issueKey = (i: GrammarIssue) => `${i.paragraph_index}:${i.offset}:${i.length}:${i.rule_id}`
 
@@ -32,10 +39,10 @@ export function nonOverlapping(issues: GrammarIssue[]): GrammarIssue[] {
 export function applyAccepted(paragraph: Paragraph, issues: GrammarIssue[], decisions: Decisions): string {
   let text = paragraph.text
   const accepted = nonOverlapping(issues)
-    .filter((i) => decisions[issueKey(i)] === 'accepted' && i.replacements.length > 0)
+    .filter((i) => acceptedText(i, decisions[issueKey(i)]) !== null)
     .sort((a, b) => b.offset - a.offset) // apply from the end so earlier offsets stay valid
   for (const i of accepted) {
-    text = text.slice(0, i.offset) + i.replacements[0] + text.slice(i.offset + i.length)
+    text = text.slice(0, i.offset) + acceptedText(i, decisions[issueKey(i)]) + text.slice(i.offset + i.length)
   }
   return text
 }

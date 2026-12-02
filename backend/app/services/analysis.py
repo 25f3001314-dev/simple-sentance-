@@ -48,6 +48,9 @@ def build_ai_detector() -> AIDetector | None:
 
 def run_grammar(paragraphs: list[dict], checker: GrammarChecker) -> dict:
     engine = checker.name
+    # Context-aware engines read the whole document once before checking paragraphs.
+    if hasattr(checker, "prepare"):
+        checker.prepare(paragraphs)
 
     def check_one(p: dict) -> list:
         try:
@@ -71,6 +74,8 @@ def run_grammar(paragraphs: list[dict], checker: GrammarChecker) -> dict:
         "error_count": sum(1 for i in issues if i["severity"] == "error"),
         "suggestion_count": sum(1 for i in issues if i["severity"] == "suggestion"),
         "by_category": by_category,
+        # Document domain/topic and per-paragraph key points, when an AI engine provided them.
+        "context": checker.notes() if hasattr(checker, "notes") else None,
     }
 
 

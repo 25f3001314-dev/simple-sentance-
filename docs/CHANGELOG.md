@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 — 2026-12-02
+- Click a highlight to get its suggestion right there: best fix, up to two
+  alternatives (any can be accepted), explanation, Accept / Dismiss.
+- Context-aware AI proofreading: one call reads the document's domain, topic,
+  English variety and protected technical terms; each paragraph is checked with
+  that context and its neighbours, and returns its key points (shown in the popover).
+- Stricter verification of AI fixes: no changed numbers, no edits to protected
+  terms, spelling fixes must resemble the original word, low-confidence fixes dropped.
+- Landing: live spelling-fix demo (random 5–10 of 100 per visit), pixel-dissolve
+  hopping feature cards, feature pills linked by dotted arrows, centred CTA band.
+
 ## 0.3.0 — 2026-12-02
 - AI-content detection: Fast-DetectGPT (GPT-2, ONNX Runtime, CPU) with HC3
   calibration; "% of text AI-like" on dashboard, document list and workspace;
