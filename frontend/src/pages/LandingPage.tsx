@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Link } from 'react-router-dom'
 import { HeroVisual } from '../components/HeroVisual'
 import { IntroSplash, useIntroSplash } from '../components/IntroSplash'
@@ -58,9 +59,6 @@ export function LandingPage() {
           A clearer read<br />
           <em className="italic">for every document.</em>
         </h1>
-        <p className="animate-fade-up mx-auto mt-6 max-w-md text-sm text-ink/55 sm:text-base" style={{ animationDelay: '120ms' }}>
-          Lexis checks grammar, sharpens clarity and analyses AI-written patterns — all in one calm, private workspace.
-        </p>
         <div className="animate-fade-up mt-8 flex items-center justify-center gap-3" style={{ animationDelay: '220ms' }}>
           <Link to={primaryCta} className="whitespace-nowrap rounded-full bg-ink px-4 py-2.5 text-xs font-medium text-white transition hover:bg-ink/85 sm:px-5 sm:text-sm">
             Upload a document →
@@ -97,11 +95,14 @@ export function LandingPage() {
       <section id="features" className="border-t border-ink/10 bg-white">
         <div className="mx-auto max-w-6xl px-6 py-20">
           <h2 className="font-serif text-4xl sm:text-5xl">Everything your writing needs, <em>nothing it doesn't.</em></h2>
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {FEATURES.map((feature) => (
-              <article key={feature} className="rounded-2xl border border-ink/10 bg-paper p-5 text-center transition hover:-translate-y-1 hover:shadow-lg">
-                <h3 className="whitespace-nowrap text-sm font-semibold">{feature}</h3>
-              </article>
+          <div className="mt-12 flex flex-col items-center lg:flex-row lg:items-center">
+            {FEATURES.map((feature, i) => (
+              <Fragment key={feature}>
+                {i > 0 && <FlowArrow flip={i % 2 === 0} />}
+                <article className="w-full max-w-xs rounded-2xl border border-ink/10 bg-paper p-5 text-center transition hover:-translate-y-1 hover:shadow-lg lg:max-w-none lg:flex-1">
+                  <h3 className="whitespace-nowrap text-sm font-semibold">{feature}</h3>
+                </article>
+              </Fragment>
             ))}
           </div>
         </div>
@@ -123,11 +124,9 @@ export function LandingPage() {
 
       {/* Methodology */}
       <section id="methodology" className="bg-ink text-white">
-        <div className="mx-auto grid max-w-6xl gap-10 px-6 py-20 md:grid-cols-2">
+        <div className="mx-auto flex max-w-3xl flex-col items-center gap-8 px-6 py-20 text-center">
           <h2 className="font-serif text-4xl sm:text-5xl">Honest about <em>what AI detection can — and can't — do.</em></h2>
-          <div className="space-y-4 text-sm leading-relaxed text-white/70">
-            <Link to={primaryCta} className="inline-block rounded-full bg-white px-5 py-2.5 font-medium text-ink transition hover:bg-white/85">Try it on your document →</Link>
-          </div>
+          <Link to={primaryCta} className="rounded-full bg-white px-5 py-2.5 text-sm font-medium text-ink transition hover:bg-white/85">Try it on your document →</Link>
         </div>
       </section>
 
@@ -136,5 +135,21 @@ export function LandingPage() {
         <p>© {CURRENT_YEAR} Lexis. Open-source document intelligence.</p>
       </footer>
     </div>
+  )
+}
+
+/** Dotted curved arrow linking two feature pills: horizontal on desktop, vertical on mobile. */
+function FlowArrow({ flip }: { flip: boolean }) {
+  return (
+    <>
+      <svg viewBox="0 0 64 32" className={`hidden h-8 w-16 shrink-0 text-ink/35 lg:block ${flip ? '-scale-y-100' : ''}`} fill="none" aria-hidden="true">
+        <path d="M4 22 C 20 2, 40 2, 56 18" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 4" strokeLinecap="round" />
+        <path d="M49 17 L57 19 L54 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <svg viewBox="0 0 32 48" className={`h-12 w-8 shrink-0 text-ink/35 lg:hidden ${flip ? '-scale-x-100' : ''}`} fill="none" aria-hidden="true">
+        <path d="M12 4 C 28 16, 28 30, 15 42" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 4" strokeLinecap="round" />
+        <path d="M13 34 L14 43 L22 40" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </>
   )
 }
