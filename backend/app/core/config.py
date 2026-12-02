@@ -1,0 +1,36 @@
+"""Application settings, loaded from environment variables (prefix ``LEXIS_``).
+
+Every tunable value lives here so that no module hardcodes limits or secrets.
+"""
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="LEXIS_", env_file=".env", extra="ignore")
+
+    app_name: str = "Lexis Document Intelligence"
+    environment: str = "development"
+
+    # Security. The default secret is only acceptable for local development;
+    # `main.py` refuses to start in production with it.
+    jwt_secret: str = "dev-only-insecure-secret-change-me"
+    jwt_algorithm: str = "HS256"
+    access_token_minutes: int = 60 * 12
+
+    database_url: str = "sqlite:///./lexis.db"
+    upload_dir: Path = Path("./storage/uploads")
+
+    max_upload_bytes: int = 15 * 1024 * 1024  # 15 MB
+    max_pdf_pages: int = 300
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    # Optional external grammar server (self-hosted LanguageTool). Empty = disabled.
+    languagetool_url: str = ""
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

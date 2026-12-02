@@ -1,0 +1,73 @@
+import io
+
+from pypdf import PdfWriter
+from pypdf.generic import NameObject, StreamObject, DictionaryObject
+
+SAMPLE = ("Histopathology is a important branch of medical science.  It studies tissues "
+          "under a microscope .\n\nDue to the fact that many diseases cannot be seen, the the "
+          "examination of tissue is essential.")
+
+
+def _make_pdf(text: str) -> bytes:
+    """Build a one-page PDF with a real text layer, without extra dependencies."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(612, 792)
+    font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
+                             NameObject("/Subtype"): NameObject("/Type1"),
+                             NameObject("/BaseFont"): NameObject("/Helvetica")})
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})})
+    stream = StreamObject()
+    stream.set_data(f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode())
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+def test_upload_txt_is_analyzed(client, auth_headers):
+    resp = client.post("/api/documents", headers=auth_headers,
+                       files={"file": ("../../etc/notes.txt", SAMPLE.encode(), "text/plain")})
+    assert resp.status_code == 201
+    doc = resp.json()
+    assert doc["original_filename"] == "notes.txt"
+
+    detail = client.get(f"/api/documents/{doc['id']}", headers=auth_headers).json()
+    assert detail["status"] == "analyzed"
+    assert len(detail["paragraphs"]) == 2
+    rules = {i["rule_id"] for i in detail["analysis"]["grammar"]["issues"]}
+    assert {"A_VS_AN", "SPACE_BEFORE_PUNCT", "WORDY_PHRASE", "REPEATED_WORD"} <= rules
+    assert detail["analysis"]["ai_detection"]["status"] == "not_configured"
+
+
+def test_upload_pdf_extracts_page_text(client, auth_headers):
+    pdf = _make_pdf("Tissue samples are fixed in formalin.")
+    resp = client.post("/api/documents", headers=auth_headers, files={"file": ("a.pdf", pdf, "application/pdf")})
+    detail = client.get(f"/api/documents/{resp.json()['id']}", headers=auth_headers).json()
+    assert detail["status"] == "analyzed"
+    assert detail["page_count"] == 1
+    assert "formalin" in detail["paragraphs"][0]["text"]
+    assert detail["paragraphs"][0]["page"] == 1
+
+
+def test_rejects_fake_pdf_and_bad_extension(client, auth_headers):
+    fake = client.post("/api/documents", headers=auth_headers, files={"file": ("x.pdf", b"hello", "application/pdf")})
+    assert fake.status_code == 415
+    exe = client.post("/api/documents", headers=auth_headers, files={"file": ("x.exe", b"MZ..", "application/octet-stream")})
+    assert exe.status_code == 415
+
+
+def test_other_users_cannot_see_document(client, auth_headers):
+    doc_id = client.post("/api/documents", headers=auth_headers,
+                         files={"file": ("a.txt", b"Some text here.", "text/plain")}).json()["id"]
+    other = client.post("/api/auth/register",
+                        json={"email": "other@example.com", "full_name": "O", "password": "password123"}).json()
+    resp = client.get(f"/api/documents/{doc_id}", headers={"Authorization": f"Bearer {other['access_token']}"})
+    assert resp.status_code == 404
+
+
+def test_delete_document(client, auth_headers):
+    doc_id = client.post("/api/documents", headers=auth_headers,
+                         files={"file": ("a.txt", b"Some text here.", "text/plain")}).json()["id"]
+    assert client.delete(f"/api/documents/{doc_id}", headers=auth_headers).status_code == 204
+    assert client.get(f"/api/documents/{doc_id}", headers=auth_headers).status_code == 404

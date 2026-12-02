@@ -1,0 +1,216 @@
+/**
+ * Analysis workspace: document text with inline highlights on the left,
+ * grammar / AI-detection panels on the right. Polls while analysis runs.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { HighlightedParagraph } from '../features/documents/HighlightedParagraph'
+import { CATEGORY_STYLES, issueKey, type Decisions } from '../features/documents/issues'
+import { downloadCorrected, downloadReport } from '../features/documents/report'
+import { StatusBadge } from '../features/documents/StatusBadge'
+import { api, type DocumentDetail, type GrammarIssue } from '../services/api'
+
+const POLL_INTERVAL_MS = 1500
+type Tab = 'grammar' | 'ai'
+
+export function DocumentWorkspacePage() {
+  const id = Number(useParams().id)
+  const navigate = useNavigate()
+  const [doc, setDoc] = useState<DocumentDetail | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<Tab>('grammar')
+  const [decisions, setDecisions] = useState<Decisions>({})
+  const [selected, setSelected] = useState<GrammarIssue | null>(null)
+  const [filter, setFilter] = useState<'all' | 'error' | 'suggestion'>('all')
+
+  const load = useCallback(() => api.getDocument(id).then(setDoc).catch((e: Error) => setError(e.message)), [id])
+
+  useEffect(() => { load() }, [load])
+  const processing = doc?.status === 'uploaded' || doc?.status === 'extracted'
+  useEffect(() => {
+    if (!processing) return
+    const t = setInterval(load, POLL_INTERVAL_MS)
+    return () => clearInterval(t)
+  }, [processing, load])
+
+  const issues = useMemo(() => doc?.analysis?.grammar.issues ?? [], [doc])
+  const openIssues = issues.filter((i) => !decisions[issueKey(i)] && (filter === 'all' || i.severity === filter))
+
+  const decide = (issue: GrammarIssue, decision: 'accepted' | 'rejected') => {
+    setDecisions((d) => ({ ...d, [issueKey(issue)]: decision }))
+    setSelected(null)
+  }
+
+  if (error) return <p className="rounded-2xl bg-red-50 p-6 text-sm text-red-700">{error}</p>
+  if (!doc) return <p className="text-sm text-ink/50">Loading document…</p>
+
+  return (
+    <div className="mx-auto max-w-7xl">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <Link to="/app/documents" className="text-xs text-ink/50 hover:text-ink">← All documents</Link>
+          <h1 className="mt-1 truncate font-serif text-3xl sm:text-4xl">{doc.original_filename}</h1>
+          <div className="mt-2 flex items-center gap-3 text-xs text-ink/50">
+            <StatusBadge status={doc.status} />
+            <span>{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'} · {doc.word_count.toLocaleString()} words</span>
+          </div>
+        </div>
+        {doc.status === 'analyzed' && (
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => downloadCorrected(doc, decisions)} className="rounded-full border border-ink/15 bg-white px-4 py-2 text-xs font-medium hover:border-ink/40">Download corrected text</button>
+            <button onClick={() => downloadReport(doc)} className="rounded-full bg-ink px-4 py-2 text-xs font-medium text-white hover:bg-ink/85">Download report</button>
+          </div>
+        )}
+      </div>
+
+      {processing && (
+        <div className="mt-8 rounded-3xl border border-ink/10 bg-white p-10 text-center">
+          <div className="mx-auto h-1 w-48 overflow-hidden rounded bg-ink/10"><div className="animate-counter-fill h-full bg-ink" /></div>
+          <p className="mt-4 font-serif text-2xl">{doc.status === 'uploaded' ? 'Extracting text…' : <>Analysing your writing… </>}</p>
+          <p className="mt-1 text-xs text-ink/50">This usually takes a few seconds.</p>
+        </div>
+      )}
+
+      {doc.status === 'failed' && (
+        <div className="mt-8 rounded-3xl bg-red-50 p-8 text-sm text-red-800">
+          <p className="font-semibold">We couldn't analyse this document.</p>
+          <p className="mt-1">{doc.error_message}</p>
+          <div className="mt-4 flex gap-3">
+            <button onClick={() => api.reanalyzeDocument(doc.id).then(load)} className="rounded-full bg-red-700 px-4 py-2 text-xs text-white">Try again</button>
+            <button onClick={() => api.deleteDocument(doc.id).then(() => navigate('/app/documents'))} className="rounded-full border border-red-300 px-4 py-2 text-xs">Delete</button>
+          </div>
+        </div>
+      )}
+
+      {doc.status === 'analyzed' && doc.analysis && (
+        <>
+          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Stat label="Grammar errors" value={doc.analysis.grammar.error_count} />
+            <Stat label="Suggestions" value={doc.analysis.grammar.suggestion_count} />
+            <Stat label="AI-likeness" value={doc.analysis.ai_detection.overall_ai_probability === null ? '—' : `${Math.round(doc.analysis.ai_detection.overall_ai_probability * 100)}%`} hint={doc.analysis.ai_detection.status === 'not_configured' ? 'Coming soon' : 'Estimate'} />
+            <Stat label="Resolved" value={`${Object.keys(decisions).length}/${issues.length}`} />
+          </div>
+
+          {doc.analysis.pages_without_text.length > 0 && (
+            <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-800">
+              Pages {doc.analysis.pages_without_text.join(', ')} had no selectable text (possibly scanned) and were not analysed.
+            </p>
+          )}
+
+          <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
+            {/* Document text */}
+            <article className="rounded-3xl border border-ink/10 bg-white p-6 sm:p-10">
+              {doc.paragraphs.map((p, i) => (
+                <section key={p.index} className="mb-5">
+                  {(i === 0 || doc.paragraphs[i - 1].page !== p.page) && (
+                    <p className="mb-3 text-[10px] font-semibold uppercase tracking-widest text-ink/35">Page {p.page}</p>
+                  )}
+                  <HighlightedParagraph paragraph={p} issues={issues.filter((x) => x.paragraph_index === p.index)}
+                    decisions={decisions} selectedKey={selected ? issueKey(selected) : null} onSelect={(x) => { setTab('grammar'); setSelected(x) }} />
+                </section>
+              ))}
+            </article>
+
+            {/* Side panel */}
+            <aside className="lg:sticky lg:top-6 lg:self-start">
+              <div className="flex rounded-full border border-ink/10 bg-white p-1 text-xs font-medium">
+                {(['grammar', 'ai'] as Tab[]).map((t) => (
+                  <button key={t} onClick={() => setTab(t)} className={`flex-1 rounded-full py-2 transition ${tab === t ? 'bg-ink text-white' : 'text-ink/60'}`}>
+                    {t === 'grammar' ? `Writing (${openIssues.length})` : 'AI detection'}
+                  </button>
+                ))}
+              </div>
+
+              {tab === 'grammar' ? (
+                <div className="mt-4 space-y-3">
+                  <div className="flex gap-2 text-[11px]">
+                    {(['all', 'error', 'suggestion'] as const).map((f) => (
+                      <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-3 py-1 capitalize ${filter === f ? 'bg-ink/10 font-semibold' : 'text-ink/50'}`}>{f === 'all' ? 'All' : `${f}s`}</button>
+                    ))}
+                  </div>
+                  {openIssues.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-sm text-ink/50">Nothing left to review here. ✦</p>}
+                  <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
+                    {openIssues.map((issue) => (
+                      <IssueCard key={issueKey(issue)} issue={issue} text={doc.paragraphs[issue.paragraph_index]?.text ?? ''}
+                        active={selected !== null && issueKey(selected) === issueKey(issue)}
+                        onSelect={() => setSelected(issue)} onDecide={(d) => decide(issue, d)} />
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <AIDetectionPanel doc={doc} />
+              )}
+            </aside>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+  return (
+    <div className="rounded-2xl border border-ink/10 bg-white p-4">
+      <p className="text-[11px] text-ink/50">{label}</p>
+      <p className="mt-1 font-serif text-3xl">{value}</p>
+      {hint && <p className="text-[10px] uppercase tracking-wider text-ink/35">{hint}</p>}
+    </div>
+  )
+}
+
+function IssueCard({ issue, text, active, onSelect, onDecide }: {
+  issue: GrammarIssue; text: string; active: boolean; onSelect: () => void; onDecide: (d: 'accepted' | 'rejected') => void
+}) {
+  const style = CATEGORY_STYLES[issue.category]
+  // Make whitespace-only fixes visible (e.g. " ." -> ".").
+  const original = text.slice(issue.offset, issue.offset + issue.length).replace(/ /g, '␣')
+  return (
+    <div onClick={onSelect} className={`cursor-pointer rounded-2xl border bg-white p-4 transition ${active ? 'border-ink shadow-md' : 'border-ink/10 hover:border-ink/30'}`}>
+      <div className="flex items-center gap-2 text-[11px]">
+        <span className={`size-2 rounded-full ${style.dot}`} />
+        <span className="font-semibold">{style.label}</span>
+        <span className="text-ink/40">· {issue.severity === 'error' ? 'Error' : 'Suggestion'}</span>
+      </div>
+      <p className="mt-2 text-sm">
+        <span className="text-ink/45 line-through">{original.length > 60 ? `${original.slice(0, 60)}…` : original}</span>
+        {issue.replacements[0] !== undefined && <> → <span className="font-semibold text-lime-800">{issue.replacements[0]}</span></>}
+      </p>
+      <p className="mt-1 text-xs text-ink/55">{issue.message}</p>
+      <div className="mt-3 flex gap-2">
+        {issue.replacements.length > 0 && (
+          <button onClick={(e) => { e.stopPropagation(); onDecide('accepted') }} className="rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white">Accept</button>
+        )}
+        <button onClick={(e) => { e.stopPropagation(); onDecide('rejected') }} className="rounded-full border border-ink/15 px-3 py-1 text-[11px] font-medium">Dismiss</button>
+      </div>
+    </div>
+  )
+}
+
+function AIDetectionPanel({ doc }: { doc: DocumentDetail }) {
+  const ai = doc.analysis!.ai_detection
+  if (ai.status === 'not_configured') {
+    return (
+      <div className="mt-4 rounded-3xl border border-ink/10 bg-white p-6">
+        <div className="grid size-10 place-items-center rounded-xl bg-violet-100 text-violet-700">◎</div>
+        <h3 className="mt-4 font-serif text-2xl">AI-content analysis is in development</h3>
+        <p className="mt-2 text-sm text-ink/60">{ai.message}</p>
+        <p className="mt-4 text-xs text-ink/45">Planned detectors: Fast-DetectGPT and Binoculars, calibrated on a held-out evaluation set. <Link to="/app/methodology" className="underline">Read the methodology</Link>.</p>
+      </div>
+    )
+  }
+  return (
+    <div className="mt-4 space-y-3 rounded-3xl border border-ink/10 bg-white p-6">
+      <p className="text-xs text-ink/50">Detector: {ai.detector}</p>
+      <p className="font-serif text-5xl">{ai.overall_ai_probability === null ? '—' : `${Math.round(ai.overall_ai_probability * 100)}%`}</p>
+      <p className="text-xs text-ink/50">Estimated AI-likeness. Not proof of authorship.</p>
+      <ul className="space-y-2 pt-2">
+        {ai.paragraphs.map((p) => (
+          <li key={p.paragraph_index} className="flex items-center justify-between text-xs">
+            <span>Paragraph {p.paragraph_index + 1}</span>
+            <span className="text-ink/60">{p.ai_probability === null ? (p.reason ?? 'Not classifiable') : `${Math.round(p.ai_probability * 100)}%`}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

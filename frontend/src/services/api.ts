@@ -1,0 +1,120 @@
+/**
+ * Typed client for the Lexis backend API. All HTTP calls go through `request`
+ * so auth headers and error handling live in one place.
+ */
+
+const TOKEN_KEY = 'lexis.token'
+
+export interface User { id: number; email: string; full_name: string }
+interface TokenResponse { access_token: string; user: User }
+
+export type DocumentStatus = 'uploaded' | 'extracted' | 'analyzed' | 'failed'
+
+export interface DocumentSummary {
+  id: number
+  original_filename: string
+  file_type: 'pdf' | 'docx' | 'txt'
+  size_bytes: number
+  page_count: number
+  word_count: number
+  status: DocumentStatus
+  created_at: string
+}
+
+export interface Paragraph { index: number; page: number; text: string }
+
+export interface GrammarIssue {
+  paragraph_index: number
+  offset: number
+  length: number
+  category: 'spelling' | 'grammar' | 'punctuation' | 'style' | 'clarity'
+  severity: 'error' | 'suggestion'
+  message: string
+  replacements: string[]
+  rule_id: string
+  source: string
+}
+
+export interface ParagraphDetection { paragraph_index: number; ai_probability: number | null; reason: string | null }
+
+export interface Analysis {
+  word_count: number
+  pages_without_text: number[]
+  grammar: {
+    engine: string
+    issues: GrammarIssue[]
+    error_count: number
+    suggestion_count: number
+    by_category: Record<string, number>
+  }
+  ai_detection: {
+    status: 'ok' | 'not_configured'
+    message?: string
+    detector?: string
+    overall_ai_probability: number | null
+    paragraphs: ParagraphDetection[]
+  }
+}
+
+export interface DocumentDetail extends DocumentSummary {
+  error_message: string | null
+  paragraphs: Paragraph[]
+  analysis: Analysis | null
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  const token = tokenStore.get()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
+
+  let response: Response
+  try {
+    response = await fetch(path, { ...init, headers })
+  } catch {
+    throw new ApiError(0, 'Cannot reach the server. Is the backend running?')
+  }
+  if (response.status === 204) return undefined as T
+  const body = await response.json().catch(() => null)
+  if (!response.ok) {
+    // FastAPI puts messages in `detail`: a string, or a list of validation errors.
+    const detail = body?.detail
+    const message = typeof detail === 'string' ? detail
+      : Array.isArray(detail) ? detail.map((d: { msg: string }) => d.msg).join(' ')
+      : `Request failed (${response.status}).`
+    throw new ApiError(response.status, message)
+  }
+  return body as T
+}
+
+export const api = {
+  register: (full_name: string, email: string, password: string) =>
+    request<TokenResponse>('/api/auth/register', { method: 'POST', body: JSON.stringify({ full_name, email, password }) }),
+  login: (email: string, password: string) =>
+    request<TokenResponse>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  me: () => request<User>('/api/auth/me'),
+
+  listDocuments: () => request<DocumentSummary[]>('/api/documents'),
+  getDocument: (id: number) => request<DocumentDetail>(`/api/documents/${id}`),
+  uploadDocument: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<DocumentSummary>('/api/documents', { method: 'POST', body: form })
+  },
+  reanalyzeDocument: (id: number) => request<DocumentSummary>(`/api/documents/${id}/reanalyze`, { method: 'POST' }),
+  deleteDocument: (id: number) => request<void>(`/api/documents/${id}`, { method: 'DELETE' }),
+}

@@ -1,0 +1,35 @@
+# Project status
+
+_Last updated: 2026-12-02_
+
+## Done (Phases 2, 3, 4-basic, 6)
+- **Backend** (FastAPI + SQLAlchemy/SQLite): register/login (scrypt hashes, JWT),
+  document upload with size limit, extension + magic-byte checks and filename
+  sanitising; per-user access control (other users get 404).
+- **Extraction**: PDF (pypdf), DOCX (incl. tables), TXT. Paragraphs keep page
+  numbers; pages without a text layer are reported, not dropped.
+- **Grammar**: pluggable engines. Built-in conservative rules (a/an, repeated
+  words, space before punctuation, capitalisation, wordy phrases, long
+  sentences) work offline; a LanguageTool client is used when
+  `LEXIS_LANGUAGETOOL_URL` is set.
+- **AI detection**: interface and API contract only. Returns
+  `status: not_configured`; the UI shows "in development", never a fake score.
+- **Frontend** (React + Vite + Tailwind): ad-style intro animation, landing
+  page, login/register, dashboard, upload, documents list, analysis workspace
+  (inline highlights, accept/dismiss, filters), settings, methodology;
+  responsive. Downloads: Markdown report and corrected text.
+- **Tests**: 10 backend tests (auth, upload, PDF extraction, validation,
+  access control, segmentation). Frontend type-checks and builds.
+
+## Not done yet / next
+1. Phase 5 — AI detection (see IMPLEMENTATION_PLAN.md). Needs Hugging Face
+   access from the runtime environment; it was blocked in the dev container.
+2. OCR for scanned PDFs (Tesseract).
+3. Rate limiting, Alembic migrations, periodic cleanup of stored uploads.
+4. PDF report export and a DOCX corrected-document export.
+5. Frontend unit/E2E tests in CI.
+
+## Known limitations
+- Analysis runs in a FastAPI background task (in-process). Fine for one server;
+  move to a job queue before scaling out.
+- Built-in grammar rules are basic; LanguageTool is needed for real coverage.

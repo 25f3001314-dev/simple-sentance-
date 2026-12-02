@@ -1,0 +1,157 @@
+"""Document upload, listing, detail, re-analysis and deletion."""
+import logging
+import secrets
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.core.config import get_settings
+from app.db import SessionLocal, get_db
+from app.models import Document, User
+from app.schemas import DocumentDetail, DocumentSummary, ParagraphOut
+from app.services.analysis import analyse_document
+from app.services.documents.extraction import ExtractionError, extract_text
+from app.services.documents.segmentation import count_words, split_paragraphs
+from app.services.documents.upload_validation import UploadRejected, detect_file_type, sanitize_filename
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/documents", tags=["documents"])
+
+_READ_CHUNK = 1024 * 1024
+
+
+def _summary(doc: Document) -> DocumentSummary:
+    return DocumentSummary(id=doc.id, original_filename=doc.original_filename, file_type=doc.file_type,
+                           size_bytes=doc.size_bytes, page_count=doc.page_count, word_count=doc.word_count,
+                           status=doc.status, created_at=doc.created_at)
+
+
+def _detail(doc: Document) -> DocumentDetail:
+    return DocumentDetail(**_summary(doc).model_dump(), error_message=doc.error_message,
+                          paragraphs=[ParagraphOut(**p) for p in (doc.paragraphs or [])],
+                          analysis=doc.analysis)
+
+
+def _get_owned(db: Session, user: User, document_id: int) -> Document:
+    doc = db.get(Document, document_id)
+    # 404 (not 403) for other users' documents so ids can't be probed.
+    if doc is None or doc.owner_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found.")
+    return doc
+
+
+async def _read_limited(file: UploadFile, limit: int) -> bytes:
+    """Read the upload in chunks, aborting as soon as it exceeds the limit."""
+    chunks, total = [], 0
+    while chunk := await file.read(_READ_CHUNK):
+        total += len(chunk)
+        if total > limit:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE,
+                                f"File is larger than {limit // (1024 * 1024)} MB.")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def process_document(document_id: int, data: bytes) -> None:
+    """Extract text and run analysis. Runs after the upload response is sent."""
+    settings = get_settings()
+    db = SessionLocal()
+    try:
+        doc = db.get(Document, document_id)
+        if doc is None:
+            return
+        try:
+            result = extract_text(data, doc.file_type, settings.max_pdf_pages)
+        except ExtractionError as exc:
+            doc.status, doc.error_message = "failed", str(exc)
+            db.commit()
+            return
+
+        paragraphs = [p.__dict__ for p in split_paragraphs(result.pages)]
+        doc.paragraphs = paragraphs
+        doc.page_count = result.page_count
+        doc.word_count = sum(count_words(p["text"]) for p in paragraphs)
+        if not paragraphs:
+            doc.status = "failed"
+            doc.error_message = ("No readable text was found. The file may be a scanned document; "
+                                 "OCR support is coming soon.")
+            db.commit()
+            return
+        doc.status = "extracted"
+        db.commit()
+
+        analysis = analyse_document(paragraphs)
+        analysis["pages_without_text"] = result.pages_without_text
+        doc.analysis = analysis
+        doc.status = "analyzed"
+        db.commit()
+    except Exception:
+        # Log the id only: document contents must never reach logs.
+        logger.exception("Processing failed for document %s", document_id)
+        db.rollback()
+        doc = db.get(Document, document_id)
+        if doc is not None:
+            doc.status, doc.error_message = "failed", "An unexpected error occurred during analysis."
+            db.commit()
+    finally:
+        db.close()
+
+
+@router.post("", response_model=DocumentSummary, status_code=status.HTTP_201_CREATED)
+async def upload_document(file: UploadFile, background: BackgroundTasks,
+                          user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    settings = get_settings()
+    filename = sanitize_filename(file.filename or "document")
+    data = await _read_limited(file, settings.max_upload_bytes)
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The file is empty.")
+    try:
+        file_type = detect_file_type(filename, data[:8])
+    except UploadRejected as exc:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, str(exc)) from exc
+
+    stored_name = f"{secrets.token_hex(16)}.{file_type}"
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    (settings.upload_dir / stored_name).write_bytes(data)
+
+    doc = Document(owner_id=user.id, original_filename=filename, stored_filename=stored_name,
+                   file_type=file_type, size_bytes=len(data))
+    db.add(doc)
+    db.commit()
+    background.add_task(process_document, doc.id, data)
+    return _summary(doc)
+
+
+@router.get("", response_model=list[DocumentSummary])
+def list_documents(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    docs = db.scalars(select(Document).where(Document.owner_id == user.id)
+                      .order_by(Document.created_at.desc())).all()
+    return [_summary(d) for d in docs]
+
+
+@router.get("/{document_id}", response_model=DocumentDetail)
+def get_document(document_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _detail(_get_owned(db, user, document_id))
+
+
+@router.post("/{document_id}/reanalyze", response_model=DocumentSummary)
+def reanalyze_document(document_id: int, background: BackgroundTasks,
+                       user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    doc = _get_owned(db, user, document_id)
+    path = get_settings().upload_dir / doc.stored_filename
+    if not path.exists():
+        raise HTTPException(status.HTTP_410_GONE, "The original file is no longer stored.")
+    doc.status, doc.error_message, doc.analysis = "uploaded", None, None
+    db.commit()
+    background.add_task(process_document, doc.id, path.read_bytes())
+    return _summary(doc)
+
+
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_document(document_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    doc = _get_owned(db, user, document_id)
+    (get_settings().upload_dir / doc.stored_filename).unlink(missing_ok=True)
+    db.delete(doc)
+    db.commit()
