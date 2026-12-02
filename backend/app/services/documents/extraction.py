@@ -9,6 +9,7 @@ Scanned PDFs (pages without a text layer) are reported via
 follow-up (Tesseract).
 """
 import io
+import statistics
 from dataclasses import dataclass, field
 
 from docx import Document as DocxDocument
@@ -33,6 +34,49 @@ class ExtractionResult:
     pages_without_text: list[int] = field(default_factory=list)
 
 
+# A vertical gap this many times larger than the page's typical line spacing
+# marks a paragraph break. PDFs rarely contain blank lines between paragraphs;
+# the break is only visible as extra space.
+PARAGRAPH_GAP_FACTOR = 1.35
+# Lines whose baselines differ by less than this (PDF points) are the same line.
+SAME_LINE_TOLERANCE = 2.0
+
+
+def _page_text_with_paragraph_breaks(page) -> str:
+    """Rebuild page text, inserting a blank line wherever the vertical gap between lines is unusually large."""
+    fragments: list[tuple[float, str]] = []
+
+    def visit(text, cm, tm, _font, _size):
+        if text:
+            # Baseline y in page space: text matrix combined with the current transformation matrix.
+            y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
+            fragments.append((y, text))
+
+    plain = page.extract_text(visitor_text=visit) or ""
+    if not fragments:
+        return plain
+
+    # Group fragments into lines by baseline, preserving reading order.
+    lines: list[tuple[float, str]] = []
+    for y, text in fragments:
+        if lines and abs(lines[-1][0] - y) < SAME_LINE_TOLERANCE:
+            lines[-1] = (lines[-1][0], lines[-1][1] + text)
+        else:
+            lines.append((y, text))
+    lines = [(y, t.strip("\n")) for y, t in lines if t.strip()]
+    if len(lines) < 3:
+        return plain
+
+    gaps = [abs(lines[i - 1][0] - lines[i][0]) for i in range(1, len(lines))]
+    typical = statistics.median(gaps)
+    if typical <= 0:
+        return plain
+    out = [lines[0][1]]
+    for gap, (_, text) in zip(gaps, lines[1:]):
+        out.append(("\n\n" if gap > typical * PARAGRAPH_GAP_FACTOR else "\n") + text)
+    return "".join(out)
+
+
 def extract_pdf(data: bytes, max_pages: int) -> ExtractionResult:
     try:
         reader = PdfReader(io.BytesIO(data))
@@ -49,7 +93,7 @@ def extract_pdf(data: bytes, max_pages: int) -> ExtractionResult:
     empty: list[int] = []
     for number, page in enumerate(reader.pages, start=1):
         try:
-            text = page.extract_text() or ""
+            text = _page_text_with_paragraph_breaks(page)
         except Exception:  # pypdf can raise many internal errors on odd pages
             text = ""
         if text.strip():

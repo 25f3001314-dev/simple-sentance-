@@ -71,3 +71,36 @@ def test_delete_document(client, auth_headers):
                          files={"file": ("a.txt", b"Some text here.", "text/plain")}).json()["id"]
     assert client.delete(f"/api/documents/{doc_id}", headers=auth_headers).status_code == 204
     assert client.get(f"/api/documents/{doc_id}", headers=auth_headers).status_code == 404
+
+
+def _make_pdf_lines(lines: list[tuple[int, str]]) -> bytes:
+    """One-page PDF with each (y, text) line drawn at its own baseline."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(612, 792)
+    font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
+                             NameObject("/Subtype"): NameObject("/Type1"),
+                             NameObject("/BaseFont"): NameObject("/Helvetica")})
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})})
+    ops = "".join(f"BT /F1 12 Tf 72 {y} Td ({text}) Tj ET\n" for y, text in lines)
+    stream = StreamObject()
+    stream.set_data(ops.encode())
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+def test_pdf_paragraphs_split_on_vertical_gaps():
+    """PDFs have no blank lines between paragraphs; a larger vertical gap must start a new one."""
+    from app.services.documents.extraction import extract_pdf
+    from app.services.documents.segmentation import split_paragraphs
+
+    pdf = _make_pdf_lines([(720, "First paragraph line one"), (706, "first paragraph line two."),
+                           (674, "Second paragraph line one"), (660, "second paragraph line two."),
+                           (646, "second paragraph line three.")])
+    paragraphs = split_paragraphs(extract_pdf(pdf, 10).pages)
+    assert [p.text for p in paragraphs] == [
+        "First paragraph line one first paragraph line two.",
+        "Second paragraph line one second paragraph line two. second paragraph line three.",
+    ]

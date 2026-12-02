@@ -9,6 +9,8 @@ export function downloadFile(filename: string, content: string, type = 'text/pla
   URL.revokeObjectURL(url)
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
 const baseName = (doc: DocumentDetail) => doc.original_filename.replace(/\.[^.]+$/, '')
 
 function issuesFor(doc: DocumentDetail, index: number) {
@@ -25,11 +27,11 @@ export function buildMarkdownReport(doc: DocumentDetail): string {
     `# Lexis analysis report — ${doc.original_filename}`,
     '',
     `- Generated: ${new Date().toLocaleString()}`,
-    `- Pages: ${doc.page_count} · Words: ${doc.word_count} · Paragraphs: ${doc.paragraphs.length}`,
+    `- ${plural(doc.page_count, 'page')} · ${plural(doc.word_count, 'word')} · ${plural(doc.paragraphs.length, 'paragraph')}`,
     '',
     '## Grammar & writing',
     '',
-    `Engine: ${a?.grammar.engine ?? 'n/a'} — ${a?.grammar.error_count ?? 0} errors, ${a?.grammar.suggestion_count ?? 0} suggestions.`,
+    `Engine: ${a?.grammar.engine ?? 'n/a'} — ${plural(a?.grammar.error_count ?? 0, 'error')}, ${plural(a?.grammar.suggestion_count ?? 0, 'suggestion')}.`,
     '',
   ]
   for (const p of doc.paragraphs) {
