@@ -11,10 +11,10 @@ const NAV = [
 ]
 
 const FEATURES = [
-  { title: 'Grammar & spelling', body: 'Agreement, tense, articles, punctuation and spelling — each issue explained, never silently changed.', tag: 'Proofreading' },
-  { title: 'Clarity & style', body: 'Wordy phrases, overlong sentences and readability, kept separate from real errors.', tag: 'Writing quality' },
-  { title: 'AI-content analysis', body: 'See what share of your text looks AI-generated, paragraph by paragraph — from an open, evaluated detector, with its limits shown.', tag: 'AI detection' },
-  { title: 'Private by design', body: 'Your documents stay on our server. Nothing is sent to third-party AI services without your consent.', tag: 'Security' },
+  'Grammar & spelling',
+  'Clarity & style',
+  'AI detection',
+  'Private by design',
 ]
 
 const STEPS = [
@@ -98,11 +98,9 @@ export function LandingPage() {
         <div className="mx-auto max-w-6xl px-6 py-20">
           <h2 className="font-serif text-4xl sm:text-5xl">Everything your writing needs, <em>nothing it doesn't.</em></h2>
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {FEATURES.map((f) => (
-              <article key={f.title} className="rounded-2xl border border-ink/10 bg-paper p-6 transition hover:-translate-y-1 hover:shadow-lg">
-                <span className="text-[10px] font-semibold uppercase tracking-widest text-ink/40">{f.tag}</span>
-                <h3 className="mt-3 text-lg font-semibold">{f.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-ink/60">{f.body}</p>
+            {FEATURES.map((feature) => (
+              <article key={feature} className="rounded-2xl border border-ink/10 bg-paper p-5 text-center transition hover:-translate-y-1 hover:shadow-lg">
+                <h3 className="whitespace-nowrap text-sm font-semibold">{feature}</h3>
               </article>
             ))}
           </div>
@@ -128,8 +126,6 @@ export function LandingPage() {
         <div className="mx-auto grid max-w-6xl gap-10 px-6 py-20 md:grid-cols-2">
           <h2 className="font-serif text-4xl sm:text-5xl">Honest about <em>what AI detection can — and can't — do.</em></h2>
           <div className="space-y-4 text-sm leading-relaxed text-white/70">
-            <p>AI-content scores are probabilistic estimates, not proof of authorship. Formal academic and technical writing can look statistically similar to machine text.</p>
-            <p>That's why Lexis shows confidence per paragraph, marks text that is too short to classify, and publishes how its detectors are evaluated.</p>
             <Link to={primaryCta} className="inline-block rounded-full bg-white px-5 py-2.5 font-medium text-ink transition hover:bg-white/85">Try it on your document →</Link>
           </div>
         </div>
