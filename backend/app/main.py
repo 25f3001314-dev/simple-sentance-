@@ -1,7 +1,10 @@
 """FastAPI application entry point."""
 import logging
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import auth, documents
@@ -30,7 +33,25 @@ def create_app() -> FastAPI:
     def health() -> dict:
         return {"status": "ok"}
 
+    if settings.frontend_dist and settings.frontend_dist.is_dir():
+        _mount_frontend(app, settings.frontend_dist)
     return app
+
+
+def _mount_frontend(app: FastAPI, dist: Path) -> None:
+    """Serve the built React app (single-container deployments, e.g. Hugging Face Spaces).
+
+    Unknown non-API paths return index.html so client-side routes like /app/documents/3 work.
+    """
+    app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+    index = dist / "index.html"
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> FileResponse:
+        candidate = (dist / path).resolve()
+        if path and candidate.is_file() and candidate.is_relative_to(dist.resolve()):
+            return FileResponse(candidate)
+        return FileResponse(index)
 
 
 app = create_app()

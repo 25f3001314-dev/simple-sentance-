@@ -1,3 +1,13 @@
+---
+title: Lexis Document Intelligence
+emoji: 📄
+colorFrom: gray
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Lexis — Document Intelligence
 
 A Grammarly-style web app: upload a PDF/DOCX/TXT, get grammar and clarity

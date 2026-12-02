@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     max_pdf_pages: int = 300
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
+    # Built frontend to serve from the API process (set in the Docker image). None = API only.
+    frontend_dist: Path | None = None
+
     # Optional external grammar server (self-hosted LanguageTool). Empty = disabled.
     languagetool_url: str = ""
 
