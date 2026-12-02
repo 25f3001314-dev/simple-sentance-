@@ -4,6 +4,8 @@
  */
 
 const TOKEN_KEY = 'lexis.token'
+/** Fired on window when the server rejects the stored token (expired, or account no longer exists). */
+export const SESSION_EXPIRED_EVENT = 'lexis:session-expired'
 
 export interface User { id: number; email: string; full_name: string }
 interface TokenResponse { access_token: string; user: User }
@@ -87,6 +89,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     response = await fetch(path, { ...init, headers })
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Is the backend running?')
+  }
+  if (response.status === 401 && token) {
+    tokenStore.clear()
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
   }
   if (response.status === 204) return undefined as T
   const body = await response.json().catch(() => null)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 — 2026-12-02
+- Docker image for Hugging Face Spaces (frontend served by the API process).
+- PDF paragraphs detected from vertical line gaps (PDFs have no blank lines).
+- Tokens carry the account email, so a token can't unlock a different account
+  that reuses the same id after a database reset.
+- Frontend logs out automatically on 401 and explains why on the login page.
+
 ## 0.1.0 — 2026-12-02
 - Backend: auth, secure upload, PDF/DOCX/TXT extraction with page references,
   grammar analysis (built-in rules + LanguageTool client), AI-detection interface.

@@ -9,7 +9,7 @@ const MIN_PASSWORD_LENGTH = 8
 export function LoginPage() {
   const [params, setParams] = useSearchParams()
   const isRegister = params.get('mode') === 'register'
-  const { user, login, register } = useAuth()
+  const { user, sessionExpired, login, register } = useAuth()
   const navigate = useNavigate()
 
   const [fullName, setFullName] = useState('')
@@ -71,6 +71,11 @@ export function LoginPage() {
             <input className={inputClass} type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required
               autoComplete={isRegister ? 'new-password' : 'current-password'} />
 
+            {sessionExpired && !error && (
+              <p className="rounded-2xl bg-amber-50 px-4 py-2 text-xs text-amber-800">
+                Your session has ended. Please log in again — on the free demo server, accounts reset when the app restarts.
+              </p>
+            )}
             {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-2 text-xs text-red-700">{error}</p>}
 
             <button type="submit" disabled={submitting}

@@ -35,18 +35,20 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, email: str) -> str:
+    """Issue a token. The email is included so the token stops working if the
+    user id is ever reassigned (e.g. the database was reset and ids restart)."""
     settings = get_settings()
     expires = datetime.now(UTC) + timedelta(minutes=settings.access_token_minutes)
-    payload = {"sub": str(user_id), "exp": expires}
+    payload = {"sub": str(user_id), "email": email, "exp": expires}
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str) -> int | None:
-    """Return the user id from a valid token, or None if invalid/expired."""
+def decode_access_token(token: str) -> tuple[int, str] | None:
+    """Return (user id, email) from a valid token, or None if invalid/expired."""
     settings = get_settings()
     try:
         payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-        return int(payload["sub"])
+        return int(payload["sub"]), str(payload["email"])
     except (jwt.PyJWTError, KeyError, ValueError):
         return None

@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def _token_response(user: User) -> TokenResponse:
-    return TokenResponse(access_token=create_access_token(user.id),
+    return TokenResponse(access_token=create_access_token(user.id, user.email),
                          user=UserOut(id=user.id, email=user.email, full_name=user.full_name))
 
 
