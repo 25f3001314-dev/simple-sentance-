@@ -53,6 +53,7 @@ export function DocumentWorkspacePage() {
           <div className="mt-2 flex items-center gap-3 text-xs text-ink/50">
             <StatusBadge status={doc.status} />
             <span>{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'} · {doc.word_count.toLocaleString()} words</span>
+            {doc.ai_proofreading && <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-medium text-violet-700">AI proofreading</span>}
           </div>
         </div>
         {doc.status === 'analyzed' && (
@@ -66,8 +67,8 @@ export function DocumentWorkspacePage() {
       {processing && (
         <div className="mt-8 rounded-3xl border border-ink/10 bg-white p-10 text-center">
           <div className="mx-auto h-1 w-48 overflow-hidden rounded bg-ink/10"><div className="animate-counter-fill h-full bg-ink" /></div>
-          <p className="mt-4 font-serif text-2xl">{doc.status === 'uploaded' ? 'Extracting text…' : <>Analysing your writing… </>}</p>
-          <p className="mt-1 text-xs text-ink/50">This usually takes a few seconds.</p>
+          <p className="mt-4 font-serif text-2xl">{doc.status === 'uploaded' ? 'Extracting text…' : 'Analysing your writing…'}</p>
+          <p className="mt-1 text-xs text-ink/50">{doc.ai_proofreading ? 'AI proofreading can take up to a minute for long documents.' : 'This usually takes a few seconds.'}</p>
         </div>
       )}
 
@@ -170,6 +171,7 @@ function IssueCard({ issue, text, active, onSelect, onDecide }: {
         <span className={`size-2 rounded-full ${style.dot}`} />
         <span className="font-semibold">{style.label}</span>
         <span className="text-ink/40">· {issue.severity === 'error' ? 'Error' : 'Suggestion'}</span>
+        {issue.source === 'sarvam-ai' && <span className="ml-auto rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">AI</span>}
       </div>
       <p className="mt-2 text-sm">
         <span className="text-ink/45 line-through">{original.length > 60 ? `${original.slice(0, 60)}…` : original}</span>

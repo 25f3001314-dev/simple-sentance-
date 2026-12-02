@@ -21,6 +21,12 @@ _Last updated: 2026-12-02_
 - **Tests**: 10 backend tests (auth, upload, PDF extraction, validation,
   access control, segmentation). Frontend type-checks and builds.
 
+## AI proofreading (Sarvam AI)
+- Optional per upload (consent checkbox, shown only when `SARVAM_API_KEY` is set).
+- Key check script: `backend/sarvam_check.py` (verified working by the user on 2026-12-02).
+- On Hugging Face, set `SARVAM_API_KEY` as a Space secret.
+- Not yet measured: latency/cost on long documents, rate limits.
+
 ## Not done yet / next
 1. Phase 5 — AI detection (see IMPLEMENTATION_PLAN.md). Needs Hugging Face
    access from the runtime environment; it was blocked in the dev container.

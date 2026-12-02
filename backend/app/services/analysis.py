@@ -1,20 +1,29 @@
 """Runs all analysers over a document's paragraphs and builds the stored result."""
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 from app.core.config import get_settings
 from app.services.ai_detection.base import MIN_WORDS_FOR_DETECTION, AIDetector
 from app.services.grammar.base import GrammarChecker
 from app.services.grammar.basic_rules import BasicRuleChecker
+from app.services.grammar.combined import CombinedChecker
 from app.services.grammar.languagetool_client import LanguageToolChecker
+from app.services.grammar.sarvam_checker import SarvamChecker
 
 logger = logging.getLogger(__name__)
 
 
-def build_grammar_checker() -> GrammarChecker:
+def ai_proofreading_available() -> bool:
+    return bool(get_settings().sarvam_api_key)
+
+
+def build_grammar_checker(use_ai: bool = False) -> GrammarChecker:
     settings = get_settings()
-    if settings.languagetool_url:
-        return LanguageToolChecker(settings.languagetool_url)
-    return BasicRuleChecker()
+    primary: GrammarChecker = (LanguageToolChecker(settings.languagetool_url)
+                               if settings.languagetool_url else BasicRuleChecker())
+    if use_ai and ai_proofreading_available():
+        return CombinedChecker(primary, SarvamChecker.from_api_key(settings.sarvam_api_key))
+    return primary
 
 
 def build_ai_detector() -> AIDetector | None:
@@ -23,16 +32,20 @@ def build_ai_detector() -> AIDetector | None:
 
 
 def run_grammar(paragraphs: list[dict], checker: GrammarChecker) -> dict:
-    issues = []
     engine = checker.name
-    for p in paragraphs:
+
+    def check_one(p: dict) -> list:
         try:
-            found = checker.check(p["index"], p["text"])
+            return checker.check(p["index"], p["text"])
         except Exception:
             # Fall back paragraph-by-paragraph so one network hiccup doesn't lose the whole run.
             logger.warning("Grammar engine %s failed; using basic rules for paragraph %s", engine, p["index"])
-            found = BasicRuleChecker().check(p["index"], p["text"])
-        issues.extend(i.to_dict() for i in found)
+            return BasicRuleChecker().check(p["index"], p["text"])
+
+    # Engines that call a network service spend most time waiting, so paragraphs run in parallel.
+    with ThreadPoolExecutor(max_workers=max(1, get_settings().ai_max_concurrency)) as pool:
+        results = list(pool.map(check_one, paragraphs))
+    issues = [i.to_dict() for found in results for i in found]
 
     by_category: dict[str, int] = {}
     for issue in issues:
@@ -70,8 +83,8 @@ def run_ai_detection(paragraphs: list[dict], detector: AIDetector | None) -> dic
     }
 
 
-def analyse_document(paragraphs: list[dict]) -> dict:
-    grammar = run_grammar(paragraphs, build_grammar_checker())
+def analyse_document(paragraphs: list[dict], use_ai: bool = False) -> dict:
+    grammar = run_grammar(paragraphs, build_grammar_checker(use_ai))
     ai = run_ai_detection(paragraphs, build_ai_detector())
     total_words = sum(len(p["text"].split()) for p in paragraphs)
     return {"grammar": grammar, "ai_detection": ai, "word_count": total_words}

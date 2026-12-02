@@ -6,7 +6,7 @@ finding type would add joins without benefit at this stage.
 """
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -40,6 +40,8 @@ class Document(Base):
     page_count: Mapped[int] = mapped_column(Integer, default=0)
     word_count: Mapped[int] = mapped_column(Integer, default=0)
     # uploaded -> extracted -> analyzed | failed
+    # User consented to sending this document's text to the AI proofreading provider.
+    ai_proofreading: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(20), default="uploaded")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     paragraphs: Mapped[list | None] = mapped_column(JSON, nullable=True)

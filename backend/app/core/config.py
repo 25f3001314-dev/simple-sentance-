@@ -5,6 +5,7 @@ Every tunable value lives here so that no module hardcodes limits or secrets.
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,6 +33,12 @@ class Settings(BaseSettings):
 
     # Optional external grammar server (self-hosted LanguageTool). Empty = disabled.
     languagetool_url: str = ""
+
+    # Optional AI proofreading (Sarvam AI). Read from SARVAM_API_KEY, without the
+    # LEXIS_ prefix, so the same variable works for scripts and the app.
+    sarvam_api_key: str = Field(default="", validation_alias="SARVAM_API_KEY")
+    # Parallel AI requests per document; keeps long documents fast without flooding the API.
+    ai_max_concurrency: int = 4
 
 
 @lru_cache

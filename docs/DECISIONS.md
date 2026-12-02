@@ -15,3 +15,10 @@
    follow RFC 7914 interactive values.
 7. **Product name "Lexis"** and an original visual design inspired by modern
    minimal SaaS landing pages; no third-party branding or assets are used.
+8. **AI proofreading = rules first, AI second, verified** — Sarvam AI
+   (`sarvam-105b-conversations`, JSON output) runs only when the user opts in per
+   upload. Each AI issue must quote text that exists verbatim in the paragraph;
+   unchanged or whitespace-only "fixes" are dropped (the first live test showed the
+   model inventing a spacing error). Overlaps with rule issues are dropped, and AI
+   failures fall back to rules. Sarvam docs were unreachable from the dev
+   container; the API shape was taken from the installed `sarvamai` SDK (0.1.50).

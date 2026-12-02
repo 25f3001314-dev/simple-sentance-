@@ -20,6 +20,7 @@ export interface DocumentSummary {
   page_count: number
   word_count: number
   status: DocumentStatus
+  ai_proofreading: boolean
   created_at: string
 }
 
@@ -116,9 +117,13 @@ export const api = {
 
   listDocuments: () => request<DocumentSummary[]>('/api/documents'),
   getDocument: (id: number) => request<DocumentDetail>(`/api/documents/${id}`),
-  uploadDocument: (file: File) => {
+  health: () => request<{ status: string; ai_proofreading: boolean }>('/api/health'),
+
+  /** `aiProofreading` is the user's consent to send this document's text to the AI provider. */
+  uploadDocument: (file: File, aiProofreading: boolean) => {
     const form = new FormData()
     form.append('file', file)
+    form.append('ai_proofreading', String(aiProofreading))
     return request<DocumentSummary>('/api/documents', { method: 'POST', body: form })
   },
   reanalyzeDocument: (id: number) => request<DocumentSummary>(`/api/documents/${id}/reanalyze`, { method: 'POST' }),

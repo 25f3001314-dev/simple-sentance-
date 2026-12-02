@@ -2,7 +2,7 @@
 import logging
 import secrets
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -25,7 +25,7 @@ _READ_CHUNK = 1024 * 1024
 def _summary(doc: Document) -> DocumentSummary:
     return DocumentSummary(id=doc.id, original_filename=doc.original_filename, file_type=doc.file_type,
                            size_bytes=doc.size_bytes, page_count=doc.page_count, word_count=doc.word_count,
-                           status=doc.status, created_at=doc.created_at)
+                           status=doc.status, ai_proofreading=doc.ai_proofreading, created_at=doc.created_at)
 
 
 def _detail(doc: Document) -> DocumentDetail:
@@ -82,7 +82,7 @@ def process_document(document_id: int, data: bytes) -> None:
         doc.status = "extracted"
         db.commit()
 
-        analysis = analyse_document(paragraphs)
+        analysis = analyse_document(paragraphs, use_ai=doc.ai_proofreading)
         analysis["pages_without_text"] = result.pages_without_text
         doc.analysis = analysis
         doc.status = "analyzed"
@@ -101,7 +101,9 @@ def process_document(document_id: int, data: bytes) -> None:
 
 @router.post("", response_model=DocumentSummary, status_code=status.HTTP_201_CREATED)
 async def upload_document(file: UploadFile, background: BackgroundTasks,
+                          ai_proofreading: bool = Form(False),
                           user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Upload a document. `ai_proofreading=true` is the user's consent to send its text to the AI provider."""
     settings = get_settings()
     filename = sanitize_filename(file.filename or "document")
     data = await _read_limited(file, settings.max_upload_bytes)
@@ -117,7 +119,7 @@ async def upload_document(file: UploadFile, background: BackgroundTasks,
     (settings.upload_dir / stored_name).write_bytes(data)
 
     doc = Document(owner_id=user.id, original_filename=filename, stored_filename=stored_name,
-                   file_type=file_type, size_bytes=len(data))
+                   file_type=file_type, size_bytes=len(data), ai_proofreading=ai_proofreading)
     db.add(doc)
     db.commit()
     background.add_task(process_document, doc.id, data)

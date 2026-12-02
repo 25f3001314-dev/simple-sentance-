@@ -41,6 +41,7 @@ class DocumentSummary(BaseModel):
     page_count: int
     word_count: int
     status: str
+    ai_proofreading: bool
     created_at: datetime
 
 

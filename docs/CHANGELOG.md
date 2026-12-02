@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 — 2026-12-02
+- Optional AI proofreading with Sarvam AI, merged with rule results and verified
+  against the source text; AI badge on issues; opt-in on upload.
+
 ## 0.1.1 — 2026-12-02
 - Docker image for Hugging Face Spaces (frontend served by the API process).
 - PDF paragraphs detected from vertical line gaps (PDFs have no blank lines).

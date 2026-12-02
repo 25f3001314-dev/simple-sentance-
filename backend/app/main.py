@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import auth, documents
 from app.core.config import get_settings
 from app.db import Base, engine
+from app.services.analysis import ai_proofreading_available
 
 _INSECURE_DEFAULT_SECRET = "dev-only-insecure-secret-change-me"
 
@@ -31,7 +32,8 @@ def create_app() -> FastAPI:
 
     @app.get("/api/health", tags=["meta"])
     def health() -> dict:
-        return {"status": "ok"}
+        # The frontend uses ai_proofreading to decide whether to offer the AI option.
+        return {"status": "ok", "ai_proofreading": ai_proofreading_available()}
 
     if settings.frontend_dist and settings.frontend_dist.is_dir():
         _mount_frontend(app, settings.frontend_dist)
