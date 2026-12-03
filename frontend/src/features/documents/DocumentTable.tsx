@@ -3,7 +3,8 @@ import type { DocumentSummary } from '../../services/api'
 import { formatBytes, formatDate, formatPercent } from '../../utils/format'
 import { StatusBadge } from './StatusBadge'
 
-export function DocumentTable({ documents }: { documents: DocumentSummary[] }) {
+/** `tab` opens each document on that workspace tab (grammar or sources). */
+export function DocumentTable({ documents, tab }: { documents: DocumentSummary[]; tab?: 'grammar' | 'sources' }) {
   if (documents.length === 0) {
     return <p className="rounded-2xl border border-ink/10 bg-white p-8 text-center text-sm text-ink/50">No documents yet. Upload one to get started.</p>
   }
@@ -11,7 +12,7 @@ export function DocumentTable({ documents }: { documents: DocumentSummary[] }) {
     <ul className="divide-y divide-ink/5 overflow-hidden rounded-2xl border border-ink/10 bg-white">
       {documents.map((d) => (
         <li key={d.id}>
-          <Link to={`/app/documents/${d.id}`} className="flex items-center gap-4 px-5 py-4 transition hover:bg-paper">
+          <Link to={`/app/documents/${d.id}${tab ? `?tab=${tab}` : ''}`} className="flex items-center gap-4 px-5 py-4 transition hover:bg-paper">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-paper text-[10px] font-bold uppercase text-ink/60">{d.file_type}</span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{d.original_filename}</p>

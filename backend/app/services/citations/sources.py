@@ -11,6 +11,7 @@ sources. Nothing is stored.
 import logging
 import math
 import re
+import time
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 
@@ -27,6 +28,25 @@ USER_AGENT = "Lexis-Document-Intelligence/1.0"
 
 def user_agent(contact: str = "") -> str:
     return f"{USER_AGENT} ({contact})" if contact else USER_AGENT
+
+
+MAX_RETRY_WAIT = 5.0
+
+
+def polite_get(client: httpx.Client, url: str, params: dict, max_wait: float = MAX_RETRY_WAIT) -> httpx.Response:
+    """GET that honours HTTP 429/503: waits for Retry-After (capped) and retries once, then raises."""
+    r = client.get(url, params=params)
+    if r.status_code == 429 or (r.status_code == 503 and "Retry-After" in r.headers):
+        try:
+            wait = float(r.headers.get("Retry-After", "2"))
+        except ValueError:
+            wait = 2.0
+        if wait <= max_wait:  # a long wait would hold the user's request; fail over instead
+            time.sleep(max(0.0, wait))
+            r = client.get(url, params=params)
+    r.raise_for_status()
+    return r
+
 MAX_QUERY_TERMS = 10
 CANDIDATES = 25
 MIN_RELEVANCE = 0.3
@@ -137,8 +157,7 @@ class ScholarlyIndex:
         params = {**params}
         if self.openalex_api_key:
             params["api_key"] = self.openalex_api_key
-        r = self.client.get(OPENALEX_URL, params=params)
-        r.raise_for_status()
+        r = polite_get(self.client, OPENALEX_URL, params)
         return [_openalex_work(i) for i in r.json().get("results", [])]
 
     def search(self, query: str, limit: int = CANDIDATES) -> list[Work]:
@@ -152,10 +171,9 @@ class ScholarlyIndex:
         except (httpx.HTTPError, ValueError) as exc:
             logger.warning("OpenAlex search failed (%s); trying Crossref", type(exc).__name__)
         try:
-            r = self.client.get(CROSSREF_URL, params={
+            r = polite_get(self.client, CROSSREF_URL, {
                 "query.bibliographic": query, "rows": limit, "filter": "type:journal-article",
                 "select": "DOI,title,author,issued,container-title,volume,issue,page,abstract,is-referenced-by-count,type,URL"})
-            r.raise_for_status()
             return [_crossref_work(i) for i in r.json().get("message", {}).get("items", [])]
         except (httpx.HTTPError, ValueError) as exc:
             logger.warning("Crossref search failed (%s)", type(exc).__name__)

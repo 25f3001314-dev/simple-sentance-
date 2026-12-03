@@ -57,3 +57,16 @@
     counts a sentence only when 10+ identical words in a row cover 40 % of it, so stock
     phrases do not count (0.7 % false matches on unpublished text). Reworded copying is
     not detected and the UI says so. Details: docs/CITATION_EVALUATION.md.
+15. **Workspace layout without new dependencies** — tabs, splitter, zoom, focus and full
+    screen are ~250 lines of React using pointer events and the Fullscreen API; a
+    panel library was not needed. The document keeps page-level scrolling (only the side
+    panel scrolls on its own) so the existing popovers, anchored to page coordinates,
+    stay correct. Layout preferences live in localStorage, never document text.
+16. **Methodology leaves the navigation, not the product** — the explanation and the
+    measured numbers stay as "How Lexis works" (account menu and "How it works" links),
+    because users need them to read scores correctly; the nav now names what users do
+    (Grammar, Sources).
+17. **No terminal panel** — Lexis has none and none was added: a shell in a web app for
+    ordinary users would be a security hole, and nothing in the product needs one.
+18. **Fail closed on outside services** — an originality check that compared nothing
+    fails instead of showing 0 %; a source is "Supports" only after its abstract was read.

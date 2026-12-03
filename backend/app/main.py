@@ -23,6 +23,8 @@ def create_app() -> FastAPI:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     # Schema migrations (Alembic) are planned; create_all is enough for the MVP.
     Base.metadata.create_all(engine)
+    if (n := documents.recover_interrupted()):
+        logging.getLogger(__name__).info("Marked %s interrupted document(s) after restart", n)
 
     app = FastAPI(title=settings.app_name, version="0.1.0")
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,

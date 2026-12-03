@@ -14,7 +14,7 @@ const SECTIONS = [
 export function MethodologyPage() {
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="font-serif text-4xl sm:text-5xl">How Lexis <em>analyses your writing</em></h1>
+      <h1 className="font-serif text-4xl sm:text-5xl">How Lexis <em>works</em></h1>
       <div className="mt-8 space-y-4">
         {SECTIONS.map((s) => (
           <section key={s.title} className="rounded-3xl border border-ink/10 bg-white p-6">

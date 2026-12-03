@@ -39,5 +39,26 @@ SQLite (users, documents + analysis JSON)   storage/uploads (original files)
   (`ai_probability=None` when a paragraph cannot be classified).
 
 ## Frontend
-`pages/` are routes; `features/` hold domain UI (auth, documents);
+`pages/` are routes; `features/` hold domain UI (auth, documents, workspace);
 `services/api.ts` is the only place that calls the backend.
+
+- `layouts/AppLayout.tsx` — collapsible sidebar (Dashboard, Upload, Documents, Grammar,
+  Sources, Settings + account menu) and the focus-mode context.
+- `pages/DocumentWorkspacePage.tsx` — one workspace per document (remounted on switch):
+  tab bar, layout toolbar, document text, `Splitter`, side panel (Grammar / Sources / AI).
+  The side-panel tab is in the URL (`?tab=sources`).
+- `features/workspace/prefs.ts` — layout preferences and open documents in localStorage
+  (`lexis.panelWidth`, `lexis.panelOpen`, `lexis.detailsOpen`, `lexis.zoom`,
+  `lexis.sidebarCollapsed`, `lexis.openDocs`, `lexis.lastDoc`). No document text is stored.
+
+## External services and failure behaviour
+| Feature | Service | When | If it fails |
+| --- | --- | --- | --- |
+| AI proofreading, rewrite, source labels | Sarvam AI (`SARVAM_API_KEY`) | upload consent / click | option hidden without a key; per paragraph falls back to rules |
+| Find sources | OpenAlex → Crossref | click | one wait on 429 (Retry-After ≤ 5 s), then the other index, then a 502 with a clear message |
+| Originality | Wikipedia + OpenAlex | click (background job) | an index that fails is skipped and named; if all fail the check fails (never 0 %) |
+| Grammar model, AI detector | local ONNX models | every document | not loaded → rules only / "not available" |
+
+At startup, documents left `uploaded`/`extracted` and originality checks left `running`
+by a restart are marked failed so the page never polls forever. This assumes one server
+process (as on the Space); with several workers it would need a job table instead.

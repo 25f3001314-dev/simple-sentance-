@@ -4,7 +4,7 @@
  */
 import type { ReactNode } from 'react'
 import type { Paragraph } from '../../services/api'
-import { passageKey, type Passage } from './CitationsPanel'
+import { passageKey, type Passage } from './passage'
 
 export interface Mark { start: number; end: number; kind: 'claim' | 'match'; passage?: Passage; title?: string }
 
@@ -27,7 +27,7 @@ export function MarkedParagraph({ paragraph, marks, activeKey, onClaim }: {
       const active = m.passage && activeKey === passageKey(m.passage)
       parts.push(
         <button key={`c${m.start}`} type="button" onClick={() => m.passage && onClaim(m.passage)}
-          className={`rounded px-0.5 text-left underline decoration-teal-600 decoration-dotted decoration-2 underline-offset-4 ${active ? 'bg-teal-50 ring-2 ring-ink' : 'hover:bg-teal-50'}`}>
+          className={`inline rounded px-0.5 text-left underline decoration-teal-600 decoration-dotted decoration-2 underline-offset-4 ${active ? 'bg-teal-50 ring-2 ring-ink' : 'hover:bg-teal-50'}`}>
           {text}
         </button>,
       )

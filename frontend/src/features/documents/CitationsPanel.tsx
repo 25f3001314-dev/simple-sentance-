@@ -6,11 +6,12 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type CitationStyle, type DocumentDetail, type FoundSource, type SourcesResult } from '../../services/api'
 import { formatPercent } from '../../utils/format'
+import { passageKey, type Passage } from './passage'
 
-export interface Passage { paragraphIndex: number; start: number; end: number }
-export const passageKey = (p: Passage) => `${p.paragraphIndex}:${p.start}:${p.end}`
 
 const STYLES: { id: CitationStyle; label: string }[] = [{ id: 'apa', label: 'APA 7' }, { id: 'mla', label: 'MLA 9' }, { id: 'chicago', label: 'Chicago' }]
+/** "Supports" only ever comes from a reading of the abstract (AI review), never from topic overlap. */
+const VERDICT_LABELS = { supports: 'Supports (abstract)', contradicts: 'Contradicts', related: 'Related only' }
 const VERDICT_STYLES = {
   supports: 'bg-lime-100 text-lime-800',
   contradicts: 'bg-red-100 text-red-700',
@@ -66,7 +67,7 @@ export function CitationsPanel({ doc, selected, activeKey, onFocus, onInsert, on
           Sentences that rely on outside evidence and have no citation. Select any other sentence in the text to look for sources too.
         </p>
         {passages.length === 0 && <p className="mt-4 rounded-2xl bg-paper p-4 text-center text-xs text-ink/50">No uncited claims found. ✦</p>}
-        <div className="mt-3 max-h-[52vh] space-y-3 overflow-y-auto pr-1">
+        <div className="mt-3 space-y-3">
           {passages.map(({ passage, message }) => {
             const key = passageKey(passage)
             const r = results[key]
@@ -123,7 +124,9 @@ function SourceItem({ source: s, style, onInsert }: { source: FoundSource; style
     <li className="rounded-xl bg-paper p-3">
       <div className="flex items-start gap-2">
         <a href={s.url} target="_blank" rel="noreferrer" className="flex-1 text-[12px] font-semibold leading-snug hover:underline">{s.title}</a>
-        {s.verdict && <span title={s.verdict_reason} className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${VERDICT_STYLES[s.verdict]}`}>{s.verdict}</span>}
+        {s.verdict
+          ? <span title={s.verdict_reason} className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${VERDICT_STYLES[s.verdict]}`}>{VERDICT_LABELS[s.verdict]}</span>
+          : <span title="Found by topic words only. Nobody has checked whether it backs your exact claim." className="shrink-0 rounded-full bg-ink/5 px-2 py-0.5 text-[10px] font-medium text-ink/50">Related · not checked</span>}
       </div>
       <p className="mt-0.5 text-[11px] text-ink/50">
         {[authors, s.year, s.venue].filter(Boolean).join(' · ')}{s.cited_by > 0 && ` · cited ${s.cited_by.toLocaleString()}×`}
@@ -189,7 +192,7 @@ function OriginalityCard({ doc, error, onStart }: { doc: DocumentDetail; error: 
       <p className="mt-3 rounded-xl bg-paper p-3 text-[10px] leading-relaxed text-ink/55">
         Not the whole web: paywalled papers, most websites and other students' work are not covered, and reworded copying is not
         detected. A low score does not prove the text is original, and a match may be a quotation you have already cited.{' '}
-        <Link to="/app/methodology" className="underline">How it works</Link>
+        <Link to="/app/how-it-works" className="underline">How it works</Link>
       </p>
     </div>
   )

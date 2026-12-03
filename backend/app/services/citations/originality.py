@@ -16,14 +16,13 @@ may be a properly quoted and cited passage.
 import logging
 import re
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 
 import httpx
 
 from app.services.citations.claims import _REFERENCES_HEADING, _is_reference_entry
-from app.services.citations.sources import OPENALEX_URL, _abstract_from_index, user_agent
+from app.services.citations.sources import OPENALEX_URL, _abstract_from_index, polite_get, user_agent
 from app.services.grammar.sentences import sentence_spans
 
 logger = logging.getLogger(__name__)
@@ -90,6 +89,9 @@ def _phrase(sentence: str) -> str:
     return " ".join(words[mid:mid + PHRASE_WORDS])
 
 
+INDEXES = ("wikipedia", "openalex")
+
+
 class PublishedText:
     """Exact-phrase search in Wikipedia and OpenAlex, with fetched texts cached for one check."""
 
@@ -104,16 +106,7 @@ class PublishedText:
 
     def _get(self, url: str, params: dict) -> httpx.Response:
         """GET, waiting once (up to 5 s) when the service asks us to slow down."""
-        r = self.client.get(url, params=params)
-        if r.status_code == 429:
-            try:
-                wait = min(5.0, float(r.headers.get("Retry-After", "2")))
-            except ValueError:
-                wait = 2.0
-            time.sleep(wait)
-            r = self.client.get(url, params=params)
-        r.raise_for_status()
-        return r
+        return polite_get(self.client, url, params)
 
     def wikipedia(self, phrase: str) -> list[Source]:
         r = self._get(WIKIPEDIA_API, {"action": "query", "list": "search", "srsearch": f'"{phrase}"',
@@ -152,7 +145,8 @@ class PublishedText:
 
     def candidates(self, phrase: str) -> list[Source]:
         found = []
-        for name, search in (("wikipedia", self.wikipedia), ("openalex", self.openalex)):
+        for name in INDEXES:
+            search = getattr(self, name)
             if name in self.failed:
                 continue
             try:
@@ -203,6 +197,12 @@ def check_originality(paragraphs: list[dict], published: PublishedText, limit: i
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(check, chosen))
+
+    if chosen and published.failed >= set(INDEXES):
+        # Nothing was compared: reporting 0 % here would be a false "original" result.
+        return {"status": "failed", "indexes_unavailable": sorted(published.failed),
+                "message": "Wikipedia and the scholarly index could not be reached, so nothing was compared. "
+                           "Please try again in a few minutes."}
 
     sources: list[Source] = []
     source_words: dict[int, int] = {}

@@ -1,11 +1,17 @@
 /**
- * Analysis workspace: document text with inline highlights on the left,
- * grammar / AI-detection panels on the right. Polls while analysis runs.
+ * Analysis workspace: document text with inline highlights, and a resizable side panel
+ * (Grammar / Sources / AI detection). Open documents are tabs; the layout (panel width,
+ * zoom, panels shown) is remembered. Focus mode hides the app sidebar; full screen uses
+ * the browser's full-screen mode. Polls while analysis or an originality check runs.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { CitationsPanel, passageKey, type Passage } from '../features/documents/CitationsPanel'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { DocumentTabs } from '../features/workspace/DocumentTabs'
+import { isBool, isNumber, useFocusMode, useOpenDocs, useStoredState } from '../features/workspace/prefs'
+import { Splitter } from '../features/workspace/Splitter'
+import { CitationsPanel } from '../features/documents/CitationsPanel'
+import { passageKey, type Passage } from '../features/documents/passage'
 import { HighlightedParagraph } from '../features/documents/HighlightedParagraph'
 import { MarkedParagraph, type Mark } from '../features/documents/MarkedParagraph'
 import { CATEGORY_STYLES, isSuperseded, issueKey, sentenceAround, withRewrites, type Decisions } from '../features/documents/issues'
@@ -18,13 +24,31 @@ import { formatPercent } from '../utils/format'
 
 const POLL_INTERVAL_MS = 1500
 type Tab = 'grammar' | 'ai' | 'sources'
+const TABS: Tab[] = ['grammar', 'sources', 'ai']
+const PANEL = { default: 400, min: 300, max: 760 }
+const ZOOM = { default: 100, min: 80, max: 160, step: 10 }
 
+/** Each document gets a fresh workspace (decisions and rewrites belong to one document). */
 export function DocumentWorkspacePage() {
   const id = Number(useParams().id)
+  return <Workspace key={id} id={id} />
+}
+
+function Workspace({ id }: { id: number }) {
   const navigate = useNavigate()
   const [doc, setDoc] = useState<DocumentDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('grammar')
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = TABS.includes(params.get('tab') as Tab) ? (params.get('tab') as Tab) : 'grammar'
+  // The tab lives in the URL so the sidebar's Grammar / Sources links and reloads land on it.
+  const setTab = useCallback((t: Tab) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', t); return n }, { replace: true }), [setParams])
+  const { docs: openDocs, open: openDoc, close: closeDoc } = useOpenDocs()
+  const { focus, setFocus } = useFocusMode()
+  const [panelWidth, setPanelWidth] = useStoredState('lexis.panelWidth', PANEL.default, isNumber)
+  const [panelOpen, setPanelOpen] = useStoredState('lexis.panelOpen', true, isBool)
+  const [detailsOpen, setDetailsOpen] = useStoredState('lexis.detailsOpen', true, isBool)
+  const [zoom, setZoom] = useStoredState('lexis.zoom', ZOOM.default, isNumber)
+  const [fullscreen, setFullscreen] = useState(() => document.fullscreenElement !== null)
   const [decisions, setDecisions] = useState<Decisions>({})
   const [selected, setSelected] = useState<GrammarIssue | null>(null)
   const [filter, setFilter] = useState<'all' | 'error' | 'suggestion'>('all')
@@ -36,9 +60,37 @@ export function DocumentWorkspacePage() {
   const [sourcePassage, setSourcePassage] = useState<Passage | null>(null)
   const [activeSource, setActiveSource] = useState<string | null>(null)
 
-  const load = useCallback(() => api.getDocument(id).then(setDoc).catch((e: Error) => setError(e.message)), [id])
+  const load = useCallback(() => api.getDocument(id).then((d) => { setDoc(d); setError(null) }).catch((e: Error) => setError(e.message)), [id])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => { if (doc && doc.id === id) openDoc({ id: doc.id, name: doc.original_filename }) }, [doc, id, openDoc])
+  // A document that no longer exists (deleted, or another account's) leaves the tab bar.
+  useEffect(() => { if (error && openDocs.some((d) => d.id === id)) closeDoc(id) }, [error, id, openDocs, closeDoc])
+
+  // Browser full screen: keep our state in step when the user leaves it with Esc.
+  useEffect(() => {
+    const sync = () => {
+      const on = document.fullscreenElement !== null
+      setFullscreen(on)
+      if (!on) setFocus(false)
+    }
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [setFocus])
+  useEffect(() => {
+    if (!focus || fullscreen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-issue-highlight][aria-expanded="true"]')) setFocus(false) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [focus, fullscreen, setFocus])
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) { void document.exitFullscreen(); return }
+    setFocus(true)
+    // Not every browser allows it (iOS Safari); focus mode alone still gives the larger view.
+    document.documentElement.requestFullscreen?.().catch(() => {})
+  }
+  const resetLayout = () => { setPanelWidth(PANEL.default); setPanelOpen(true); setDetailsOpen(true); setZoom(ZOOM.default); setFocus(false) }
+  const changeZoom = (delta: number) => setZoom((z) => Math.min(ZOOM.max, Math.max(ZOOM.min, z + delta)))
   // The "Rewrite selection" chip disappears on any click outside it.
   useEffect(() => {
     if (!selectionHint) return
@@ -124,12 +176,35 @@ export function DocumentWorkspacePage() {
       : { target, message: null, ...at })
   }
 
-  if (error) return <p className="rounded-2xl bg-red-50 p-6 text-sm text-red-700">{error}</p>
-  if (!doc) return <p className="text-sm text-ink/50">Loading document…</p>
+  const search = `?tab=${tab}`
+  const toolbar = (
+    <div className="sticky top-0 z-30 -mx-1 flex items-end gap-2 border-b border-ink/10 bg-paper/95 px-1 pt-1 backdrop-blur">
+      <DocumentTabs docs={openDocs.some((d) => d.id === id) || !doc ? openDocs : [...openDocs, { id, name: doc.original_filename }]}
+        activeId={id} search={search} onClose={closeDoc} />
+      <div role="toolbar" aria-label="Layout" className="mb-1 flex shrink-0 items-center gap-0.5 rounded-xl bg-white p-0.5 text-xs ring-1 ring-ink/10">
+        <ToolButton label="Zoom out" onClick={() => changeZoom(-ZOOM.step)} disabled={zoom <= ZOOM.min}>A−</ToolButton>
+        <button type="button" onClick={() => setZoom(ZOOM.default)} title="Reset zoom" aria-label={`Text size ${zoom}%, reset`}
+          className="w-11 rounded-lg py-1 text-center tabular-nums text-ink/60 hover:bg-paper">{zoom}%</button>
+        <ToolButton label="Zoom in" onClick={() => changeZoom(ZOOM.step)} disabled={zoom >= ZOOM.max}>A+</ToolButton>
+        <Divider />
+        <ToolButton label={detailsOpen ? 'Hide document details' : 'Show document details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}>☰</ToolButton>
+        <ToolButton label={panelOpen ? 'Hide side panel' : 'Show side panel'} pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)}>◨</ToolButton>
+        <Divider />
+        <ToolButton label={focus ? 'Restore layout (Esc)' : 'Expand workspace'} pressed={focus} onClick={() => setFocus(!focus)}>{focus ? '⤡' : '⤢'}</ToolButton>
+        <ToolButton label={fullscreen ? 'Exit full screen' : 'Full screen'} pressed={fullscreen} onClick={toggleFullscreen}>⛶</ToolButton>
+        <ToolButton label="Reset layout" onClick={resetLayout}>↺</ToolButton>
+      </div>
+    </div>
+  )
+
+  if (error) return <div>{toolbar}<p className="mt-6 rounded-2xl bg-red-50 p-6 text-sm text-red-700">{error}</p></div>
+  if (!doc) return <div>{toolbar}<p className="mt-6 text-sm text-ink/50">Loading document…</p></div>
 
   return (
-    <div className="mx-auto max-w-7xl">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      {toolbar}
+      {detailsOpen && (
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <Link to="/app/documents" className="text-xs text-ink/50 hover:text-ink">← All documents</Link>
           <h1 className="mt-1 truncate font-serif text-3xl sm:text-4xl">{doc.original_filename}</h1>
@@ -146,6 +221,7 @@ export function DocumentWorkspacePage() {
           </div>
         )}
       </div>
+      )}
 
       {processing && (
         <div className="mt-8 rounded-3xl border border-ink/10 bg-white p-10 text-center">
@@ -168,12 +244,12 @@ export function DocumentWorkspacePage() {
 
       {doc.status === 'analyzed' && doc.analysis && (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {detailsOpen && <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Grammar errors" value={doc.analysis.grammar.error_count} />
             <Stat label="Suggestions" value={doc.analysis.grammar.suggestion_count} />
             <Stat label="AI-like text" value={formatPercent(doc.analysis.ai_detection.ai_text_share)} hint={doc.analysis.ai_detection.status === 'not_configured' ? 'Not available' : 'Estimate'} />
             <Stat label="Resolved" value={`${issues.filter(isResolved).length}/${issues.length}`} />
-          </div>
+          </div>}
 
           {doc.analysis.pages_without_text.length > 0 && (
             <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-800">
@@ -181,9 +257,10 @@ export function DocumentWorkspacePage() {
             </p>
           )}
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
+          <div className="mt-4 lg:flex lg:items-start">
             {/* Document text */}
-            <article onMouseUp={onTextMouseUp} className="rounded-3xl border border-ink/10 bg-white p-6 sm:p-10">
+            <article onMouseUp={onTextMouseUp} aria-label="Document text" style={{ fontSize: `${zoom}%` }}
+              className="min-w-0 flex-1 rounded-3xl border border-ink/10 bg-white p-6 sm:p-10">
               <p className="mb-6 text-[11px] text-ink/40">
                 {aiAvailable ? 'Tip: select any sentence to rewrite it or to find published sources for it.' : 'Tip: select any sentence to find published sources for it.'}
               </p>
@@ -213,8 +290,18 @@ export function DocumentWorkspacePage() {
               ))}
             </article>
 
+            {panelOpen ? (
+              <Splitter width={panelWidth} min={PANEL.min} max={PANEL.max} onChange={setPanelWidth} onReset={() => setPanelWidth(PANEL.default)} />
+            ) : (
+              <button type="button" onClick={() => setPanelOpen(true)} aria-label="Show side panel"
+                className="sticky top-16 ml-2 hidden rounded-xl bg-white px-2 py-3 text-xs text-ink/60 ring-1 ring-ink/10 [writing-mode:vertical-rl] hover:text-ink lg:block">
+                Grammar · Sources · AI
+              </button>
+            )}
             {/* Side panel */}
-            <aside className="lg:sticky lg:top-6 lg:self-start">
+            {panelOpen && (
+            <aside aria-label="Side panel" style={{ ['--panel-w' as string]: `${panelWidth}px` }}
+              className="mt-6 lg:sticky lg:top-14 lg:mt-0 lg:max-h-[calc(100vh-4.5rem)] lg:w-[var(--panel-w)] lg:shrink-0 lg:overflow-y-auto lg:pb-4 lg:pr-1">
               <div className="flex rounded-full border border-ink/10 bg-white p-1 text-xs font-medium">
                 {(['grammar', 'sources', 'ai'] as Tab[]).map((t) => (
                   <button key={t} onClick={() => setTab(t)} className={`flex-1 rounded-full py-2 transition ${tab === t ? 'bg-ink text-white' : 'text-ink/60'}`}>
@@ -231,7 +318,7 @@ export function DocumentWorkspacePage() {
                     ))}
                   </div>
                   {openIssues.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-sm text-ink/50">Nothing left to review here. ✦</p>}
-                  <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
+                  <div className="space-y-3">
                     {openIssues.map((issue) => (
                       <IssueCard key={issueKey(issue)} issue={issue} text={doc.paragraphs[issue.paragraph_index]?.text ?? ''}
                         active={selected !== null && issueKey(selected) === issueKey(issue)}
@@ -246,6 +333,7 @@ export function DocumentWorkspacePage() {
                 <AIDetectionPanel doc={doc} threshold={aiThreshold} />
               )}
             </aside>
+            )}
           </div>
 
           {selectionHint && !rewriteTarget && createPortal(
@@ -284,6 +372,21 @@ export function DocumentWorkspacePage() {
       )}
     </div>
   )
+}
+
+function ToolButton({ label, onClick, pressed, disabled, children }: {
+  label: string; onClick: () => void; pressed?: boolean; disabled?: boolean; children: React.ReactNode
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} title={label} aria-label={label} aria-pressed={pressed}
+      className={`grid h-7 min-w-7 place-items-center rounded-lg px-1.5 transition disabled:opacity-30 ${pressed ? 'bg-ink/10 text-ink' : 'text-ink/60 hover:bg-paper hover:text-ink'}`}>
+      {children}
+    </button>
+  )
+}
+
+function Divider() {
+  return <span aria-hidden className="mx-0.5 h-4 w-px bg-ink/10" />
 }
 
 function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
@@ -377,7 +480,7 @@ function AIDetectionPanel({ doc, threshold }: { doc: DocumentDetail; threshold: 
 
       <p className="rounded-xl bg-paper p-3 text-[11px] leading-relaxed text-ink/55">
         This is a statistical estimate ({ai.detector}), not proof of authorship. Formal academic writing can look AI-like,
-        and edited AI text can look human. <Link to="/app/methodology" className="underline">How it works</Link>
+        and edited AI text can look human. <Link to="/app/how-it-works" className="underline">How it works</Link>
       </p>
     </div>
   )

@@ -90,6 +90,10 @@ paper was used as the claim; did the paper itself come back?
 | No source shown | 33 / 200 |
 | Time | 0.42 s per claim |
 
+**Labels in the product.** Because topic overlap is not evidence, every found paper is
+shown as "Related · not checked" unless the optional AI review read its abstract; only then
+can it say "Supports (abstract)", "Contradicts" or "Related only".
+
 **Manual check** of 20 cited CiteWorth claims (2 per field): first suggestion on topic
 for 13/20; it directly backs the claim for about 7/20 (3 more partly). Vague claims
 ("several methods have been proposed") get weak results. This is why the UI says "read

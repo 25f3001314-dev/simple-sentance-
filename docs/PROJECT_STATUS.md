@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-12-02_
+_Last updated: 2026-12-03_
 
 ## Done (Phases 2, 3, 4-basic, 6)
 - **Backend** (FastAPI + SQLAlchemy/SQLite): register/login (scrypt hashes, JWT),
@@ -24,6 +24,14 @@ _Last updated: 2026-12-02_
 - **Tests**: 10 backend tests (auth, upload, PDF extraction, validation,
   access control, segmentation). Frontend type-checks and builds.
 
+## Added since (0.5 – 0.8)
+- Local grammar model (GECToR, proofbird/gector-bert-en) on every document, alongside the
+  rules; five-step context-aware Sarvam proofreading (opt-in); meaning-checked rewriting.
+- Sources tab: claims that may need a source, source finder (OpenAlex/Crossref, APA/MLA/
+  Chicago), originality check (Wikipedia + OpenAlex). docs/CITATION_EVALUATION.md.
+- Editor-style workspace (tabs, resizable panel, zoom, focus/full screen), collapsible
+  sidebar, restart recovery. Tests: 55 backend + Playwright journeys (`frontend/e2e`).
+
 ## AI proofreading (Sarvam AI)
 - Optional per upload (consent checkbox, shown only when `SARVAM_API_KEY` is set).
 - Key check script: `backend/sarvam_check.py` (verified working by the user on 2026-12-02).
@@ -35,7 +43,7 @@ _Last updated: 2026-12-02_
 2. OCR for scanned PDFs (Tesseract).
 3. Rate limiting, Alembic migrations, periodic cleanup of stored uploads.
 4. PDF report export and a DOCX corrected-document export.
-5. Frontend unit/E2E tests in CI.
+5. Run the Playwright journeys in CI (they exist; CI does not yet).
 
 ## Known limitations
 - Analysis runs in a FastAPI background task (in-process). Fine for one server;

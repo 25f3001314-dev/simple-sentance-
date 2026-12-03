@@ -104,3 +104,29 @@ def test_pdf_paragraphs_split_on_vertical_gaps():
         "First paragraph line one first paragraph line two.",
         "Second paragraph line one second paragraph line two. second paragraph line three.",
     ]
+
+
+def test_ai_proofreading_is_not_recorded_when_the_server_has_no_ai_key(client, auth_headers):
+    resp = client.post("/api/documents", headers=auth_headers, data={"ai_proofreading": "true"},
+                       files={"file": ("a.txt", SAMPLE.encode(), "text/plain")})
+    assert resp.status_code == 201 and resp.json()["ai_proofreading"] is False
+
+
+def test_work_interrupted_by_a_restart_is_marked_failed(client, auth_headers):
+    from app.api.documents import INTERRUPTED_MESSAGE, recover_interrupted
+    from app.db import SessionLocal
+    from app.models import Document
+
+    ids = [client.post("/api/documents", headers=auth_headers,
+                       files={"file": (f"{n}.txt", SAMPLE.encode(), "text/plain")}).json()["id"] for n in "ab"]
+    db = SessionLocal()
+    stuck, checking = db.get(Document, ids[0]), db.get(Document, ids[1])
+    stuck.status = "extracted"
+    checking.analysis = {**checking.analysis, "originality": {"status": "running", "started_at": "2026-01-01T00:00:00+00:00"}}
+    db.commit(); db.close()
+
+    assert recover_interrupted() >= 2
+    first = client.get(f"/api/documents/{ids[0]}", headers=auth_headers).json()
+    second = client.get(f"/api/documents/{ids[1]}", headers=auth_headers).json()
+    assert first["status"] == "failed" and first["error_message"] == INTERRUPTED_MESSAGE
+    assert second["status"] == "analyzed" and second["analysis"]["originality"]["status"] == "failed"

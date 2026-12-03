@@ -22,7 +22,8 @@ export default function App() {
             <Route path="upload" element={<UploadPage />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="documents/:id" element={<DocumentWorkspacePage />} />
-            <Route path="methodology" element={<MethodologyPage />} />
+            <Route path="how-it-works" element={<MethodologyPage />} />
+            <Route path="methodology" element={<Navigate to="/app/how-it-works" replace />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

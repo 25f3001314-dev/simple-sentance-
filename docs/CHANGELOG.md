@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0 — 2026-12-03
+- Workspace like an editor: open documents as tabs, a draggable divider between the
+  document and the side panel (keyboard too; double-click resets), hide/show the side
+  panel and the document details, text zoom 80–160 %, "Expand workspace" (hides the app
+  sidebar; Esc restores), browser full screen, and Reset layout. Layout is remembered.
+- Sidebar: collapses to the Lexis button and expands again (remembered); new Grammar and
+  Sources entries open the last document on that tab; account menu with Settings,
+  "How Lexis works" and Log out. Methodology is no longer in the navigation; its content
+  is the "How Lexis works" page (old /app/methodology links redirect).
+- Sources: every found paper is labelled "Related · not checked" unless the AI review read
+  its abstract ("Supports (abstract)", "Contradicts", "Related only").
+- Fixes: the originality check reported 0 % when no index could be reached — it now fails
+  with a clear message; Crossref rate limits (429) are now retried after Retry-After;
+  documents (and originality checks) interrupted by a server restart no longer stay
+  "processing" forever; a document no longer claims AI proofreading when the server has no
+  AI key; claim underlines no longer break each sentence onto its own line.
+- Tests: 4 new backend tests; Playwright journey script (`npm run e2e`).
+
 ## 0.7.0 — 2026-12-03
 - Sources tab. Claims that may need a source are underlined (local check; 71 % precision
   on CiteWorth published papers). "Find sources" searches OpenAlex (Crossref as fallback)

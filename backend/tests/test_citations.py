@@ -176,3 +176,32 @@ def test_originality_endpoint_runs_in_background(client, auth_headers, monkeypat
     other = client.post("/api/auth/register", json={"email": "o-" + json.dumps(doc_id) + "@example.com",
                                                      "full_name": "O", "password": "password123"}).json()["access_token"]
     assert client.post(f"/api/documents/{doc_id}/originality", headers={"Authorization": f"Bearer {other}"}).status_code == 404
+
+
+def test_rate_limited_requests_wait_for_retry_after_then_retry(monkeypatch):
+    from app.services.citations import sources as src
+    waits, calls = [], []
+    monkeypatch.setattr(src.time, "sleep", waits.append)
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(429, headers={"Retry-After": "3"}) if len(calls) == 1 else httpx.Response(200, json={})
+
+    assert src.polite_get(_client(handler), "https://api.crossref.org/works", {}).status_code == 200
+    assert waits == [3.0] and len(calls) == 2
+    # A wait longer than the cap is not slept through: the caller fails over instead.
+    calls.clear()
+    long = _client(lambda r: calls.append(r) or httpx.Response(429, headers={"Retry-After": "60"}))
+    try:
+        src.polite_get(long, "https://api.crossref.org/works", {})
+        raise AssertionError("expected HTTPStatusError")
+    except httpx.HTTPStatusError:
+        pass
+    assert len(calls) == 1
+
+
+def test_originality_fails_instead_of_reporting_zero_when_nothing_was_compared():
+    published = PublishedText(client=_client(lambda r: httpx.Response(503)))
+    report = check_originality([{"index": 0, "text": "This sentence about sleep and asthma is long enough to be checked here."}], published)
+    assert report["status"] == "failed" and "matched_share" not in report
+    assert report["indexes_unavailable"] == ["openalex", "wikipedia"]

@@ -15,7 +15,7 @@ from app.db import SessionLocal, get_db
 from app.models import Document, User
 from app.schemas import (DocumentDetail, DocumentSummary, ParagraphOut, RewriteOption, RewriteRequest,
                          RewriteResponse)
-from app.services.analysis import analyse_document
+from app.services.analysis import ai_proofreading_available, analyse_document
 from app.services.documents.extraction import ExtractionError, extract_text
 from app.services.documents.segmentation import count_words, split_paragraphs
 from app.services.documents.upload_validation import UploadRejected, detect_file_type, sanitize_filename
@@ -124,6 +124,32 @@ def process_document(document_id: int, data: bytes) -> None:
         db.close()
 
 
+INTERRUPTED_MESSAGE = "Processing was interrupted because the server restarted. Click Try again."
+
+
+def recover_interrupted() -> int:
+    """At startup: work that was running when the process stopped will never finish, so mark it.
+
+    Without this, a document stays "uploaded"/"extracted" (and an originality check "running")
+    forever and the page polls without end. Returns how many documents were changed.
+    """
+    db = SessionLocal()
+    changed = 0
+    try:
+        for doc in db.query(Document).filter(Document.status.in_(("uploaded", "extracted"))):
+            doc.status, doc.error_message = "failed", INTERRUPTED_MESSAGE
+            changed += 1
+        for doc in db.query(Document).filter(Document.status == "analyzed"):
+            if (doc.analysis or {}).get("originality", {}).get("status") == "running":
+                doc.analysis = {**doc.analysis, "originality": {
+                    "status": "failed", "message": "The originality check was interrupted. Please run it again."}}
+                changed += 1
+        db.commit()
+    finally:
+        db.close()
+    return changed
+
+
 @router.post("", response_model=DocumentSummary, status_code=status.HTTP_201_CREATED)
 async def upload_document(file: UploadFile, background: BackgroundTasks,
                           ai_proofreading: bool = Form(False),
@@ -144,7 +170,9 @@ async def upload_document(file: UploadFile, background: BackgroundTasks,
     (settings.upload_dir / stored_name).write_bytes(data)
 
     doc = Document(owner_id=user.id, original_filename=filename, stored_filename=stored_name,
-                   file_type=file_type, size_bytes=len(data), ai_proofreading=ai_proofreading)
+                   file_type=file_type, size_bytes=len(data),
+                   # Recorded only when AI proofreading can actually run here, so the document never claims it.
+                   ai_proofreading=ai_proofreading and ai_proofreading_available())
     db.add(doc)
     db.commit()
     background.add_task(process_document, doc.id, data)

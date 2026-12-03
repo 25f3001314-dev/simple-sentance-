@@ -58,7 +58,16 @@ export LEXIS_CITATIONS_ENABLED=false   # turn the Sources endpoints off
 ```bash
 cd backend && .venv/bin/python -m pytest -q
 cd frontend && npm run build && npm run lint
+# End-to-end journeys (needs the backend on :8000 and `npm run dev` on :5173; uses the installed Playwright)
+cd frontend && npm run e2e                       # sidebar, upload, grammar, tabs, resizing, focus/full screen
+cd frontend && npm run e2e -- --network          # also Find sources + originality against the real APIs
+cd frontend && npm run e2e -- --apis-down        # with the APIs unreachable: clear errors, no fake results
 ```
+
+## Deploying to the Hugging Face Space
+
+The Space builds this repository's `Dockerfile` (port 7860). See
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the secrets to set and the push commands.
 
 ## Repository layout
 
@@ -70,7 +79,8 @@ cd frontend && npm run build && npm run lint
 | `backend/app/services/citations` | Claims needing a source, source search, originality check |
 | `backend/app/services/ai_detection` | AI-detector interface (detectors land in Phase 5) |
 | `frontend/src/pages` | Landing, login, dashboard, upload, workspace, settings, methodology |
-| `frontend/src/features` | Auth state and document-analysis UI pieces |
+| `frontend/src/features` | Auth state, document-analysis UI pieces, workspace layout (tabs, splitter, prefs) |
+| `frontend/e2e` | Playwright user-journey script |
 | `docs/` | Status, plan, architecture, research notes and decisions — read these first |
 
 ## Project documents
