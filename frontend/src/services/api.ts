@@ -41,8 +41,13 @@ export interface GrammarIssue {
 }
 
 export interface WritingContext {
-  document: { domain: string; topic: string; english_variety: string; tone?: string; key_terms: string[] }
+  document: {
+    domain: string; topic: string; english_variety: string; tone?: string; key_terms: string[]
+    purpose?: string; audience?: string
+  }
   key_points: Record<string, string[]>
+  /** Per paragraph: its job in the document and whether it serves the document's topic. */
+  paragraphs?: Record<string, { role?: string; topic_alignment?: 'on-topic' | 'partly' | 'off-topic'; alignment_note?: string }>
 }
 
 export type RewriteGoal = 'clearer' | 'concise' | 'professional' | 'natural'

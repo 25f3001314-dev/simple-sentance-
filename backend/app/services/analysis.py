@@ -8,6 +8,7 @@ from app.services.ai_detection.base import AIDetector
 from app.services.grammar.base import GrammarChecker
 from app.services.grammar.basic_rules import BasicRuleChecker
 from app.services.grammar.combined import CombinedChecker
+from app.services.grammar.gector import GectorChecker, load_model as load_gector_model
 from app.services.grammar.languagetool_client import LanguageToolChecker
 from app.services.grammar.sarvam_checker import SarvamChecker
 
@@ -22,6 +23,10 @@ def build_grammar_checker(use_ai: bool = False) -> GrammarChecker:
     settings = get_settings()
     primary: GrammarChecker = (LanguageToolChecker(settings.languagetool_url)
                                if settings.languagetool_url else BasicRuleChecker())
+    # The local grammar model runs on the server for every document; rules win where both flag the same text.
+    gector = load_gector_model(settings.gec_model_dir)
+    if gector is not None:
+        primary = CombinedChecker(primary, GectorChecker(gector))
     if use_ai and ai_proofreading_available():
         return CombinedChecker(primary, SarvamChecker.from_api_key(settings.sarvam_api_key))
     return primary

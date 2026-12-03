@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # AI-content detection. None = detection disabled. Set in the Docker image.
     ai_detector_model_dir: Path | None = None
 
+    # Folder holding the local grammar model (GECToR ONNX: config.json, tokenizer.json,
+    # model.onnx, verb-form-vocab.txt). None = rules (and optional AI) only. Set in the Docker image.
+    gec_model_dir: Path | None = None
+
     # Optional AI proofreading (Sarvam AI). Read from SARVAM_API_KEY, without the
     # LEXIS_ prefix, so the same variable works for scripts and the app.
     sarvam_api_key: str = Field(default="", validation_alias="SARVAM_API_KEY")

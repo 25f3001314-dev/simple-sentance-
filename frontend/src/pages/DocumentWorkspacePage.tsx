@@ -257,6 +257,7 @@ function IssueCard({ issue, text, active, onSelect, onDecide }: {
         <span className="font-semibold">{style.label}</span>
         <span className="text-ink/40">· {issue.severity === 'error' ? 'Error' : 'Suggestion'}</span>
         {issue.source === 'sarvam-ai' && <span className="ml-auto rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">AI</span>}
+        {issue.source === 'gector' && <span className="ml-auto rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700">Grammar model</span>}
       </div>
       <p className="mt-2 text-sm">
         <span className="text-ink/45 line-through">{original.length > 60 ? `${original.slice(0, 60)}…` : original}</span>

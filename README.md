@@ -28,6 +28,16 @@ npm install
 npm run dev          # http://localhost:5173 (proxies /api to :8000)
 ```
 
+Optional, the local grammar model (GECToR, ~430 MB; the Docker image downloads it):
+
+```bash
+mkdir -p models/gector && cd models/gector
+for f in config.json tokenizer.json model.onnx verb-form-vocab.txt LICENSE NOTICE; do
+  curl -fLO https://huggingface.co/proofbird/gector-bert-en/resolve/1b999f25dd798388efa517dd0ab7c8746b90b75c/$f
+done
+export LEXIS_GEC_MODEL_DIR=$PWD
+```
+
 Optional, better grammar checking: run a LanguageTool server and point the backend at it:
 
 ```bash

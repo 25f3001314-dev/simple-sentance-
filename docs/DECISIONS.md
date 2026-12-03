@@ -34,3 +34,18 @@
     If that check can't run, no rewrite is shown. Rewriting runs only when the user
     asks for it (selection or "Rewrite sentence"), with a per-user rate limit because
     each request is a paid API call.
+12. **Local grammar model = proofbird GECToR, with an edit-kind whitelist** — three
+    GECToR versions were compared on the same decoder and test sets
+    (docs/GRAMMAR_MODEL_EVALUATION.md). The official Grammarly RoBERTa model corrects far
+    more learner English, but on published professional writing it changed 11.8 % of
+    sentences (4.2 % even at strict thresholds with our guards), including wrong ones
+    ("data were" → "was", tense changes); proofbird/gector-bert-en changed 0.8 %. It is
+    also Apache-2.0, ONNX and uses dependencies we already ship. The gotutiyan port is
+    non-commercial only. A second model was therefore *not* added: it did not test
+    better on the writing Lexis is for. Only edit kinds that tested precise reach the
+    user; content-word swaps, deletions and contraction expansions are dropped, and
+    ambiguous verb repairs ("were evaluate") offer both readings instead of guessing.
+13. **The AI reviews local-model suggestions in context** — when AI proofreading is on,
+    the paragraph call also lists the grammar model's suggestions and the language model
+    keeps or rejects each one (its reason becomes the explanation). If that call fails,
+    the suggestions stay: they already passed the deterministic guards.

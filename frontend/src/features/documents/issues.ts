@@ -42,18 +42,19 @@ export function sentenceAround(text: string, offset: number, length: number): [n
   return [start, end]
 }
 
-/** Drop issues that overlap an earlier one so highlights never nest. */
+/**
+ * Pick issues whose highlights never nest. Point fixes come first; advice without a
+ * fix that spans a whole sentence (e.g. "long sentence") is shown only where nothing
+ * inside it is flagged, so it can't hide the errors in that sentence.
+ */
 export function nonOverlapping(issues: GrammarIssue[]): GrammarIssue[] {
-  const sorted = [...issues].sort((a, b) => a.offset - b.offset || b.length - a.length)
+  const advice = (i: GrammarIssue) => Number(i.replacements.length === 0)
+  const ordered = [...issues].sort((a, b) => advice(a) - advice(b) || a.offset - b.offset || b.length - a.length)
   const result: GrammarIssue[] = []
-  let end = -1
-  for (const issue of sorted) {
-    if (issue.offset >= end) {
-      result.push(issue)
-      end = issue.offset + issue.length
-    }
+  for (const issue of ordered) {
+    if (!result.some((r) => overlaps(r, issue))) result.push(issue)
   }
-  return result
+  return result.sort((a, b) => a.offset - b.offset)
 }
 
 /** Return the paragraph text with every accepted replacement applied. */

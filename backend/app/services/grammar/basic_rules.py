@@ -27,6 +27,9 @@ _WORDY_PHRASES = {
 # Words where the article follows pronunciation, not spelling.
 _AN_EXCEPTIONS = {"hour", "honest", "honour", "honor", "heir"}
 _A_EXCEPTIONS_PREFIX = ("uni", "use", "usu", "uti", "eu", "one", "once", "ur")
+# A lowercase word right after one of these ends with "." but does not start a sentence.
+_ABBREVIATIONS = {"e.g", "i.e", "etc", "vs", "cf", "al", "fig", "figs", "eq", "ref", "no", "vol", "approx", "ca",
+                  "dr", "mr", "mrs", "ms", "prof", "st", "resp", "min", "max", "sec", "hr"}
 # Very long sentences hurt readability; 40 words is a common editorial cap.
 LONG_SENTENCE_WORDS = 40
 
@@ -53,7 +56,7 @@ class BasicRuleChecker:
 
         for m in _A_BEFORE_VOWEL.finditer(text):
             word = m.group(2).lower()
-            if word.startswith(_A_EXCEPTIONS_PREFIX):
+            if word.startswith(_A_EXCEPTIONS_PREFIX) or _is_acronym(m.group(2)):
                 continue
             fix = ("An " if m.group(1) == "A" else "an ") + m.group(2)
             add(m.start(), m.end() - m.start(), "grammar", "error",
@@ -61,7 +64,7 @@ class BasicRuleChecker:
 
         for m in _AN_BEFORE_CONSONANT.finditer(text):
             word = m.group(2).lower()
-            if word in _AN_EXCEPTIONS or word.isupper():  # acronyms: "an MRI"
+            if word in _AN_EXCEPTIONS or _is_acronym(m.group(2)):  # acronyms: "an MRI", "an rCBF"
                 continue
             fix = ("A " if m.group(1)[0] == "A" else "a ") + m.group(2)
             add(m.start(), m.end() - m.start(), "grammar", "error",
@@ -69,6 +72,8 @@ class BasicRuleChecker:
 
         for m in _SENTENCE_START_LOWER.finditer(text):
             pos = m.start(1)
+            if _after_abbreviation(text, m.start()):  # "i.e. word", "vs. epilepsy"
+                continue
             add(pos, 1, "grammar", "error", "Start the sentence with a capital letter.",
                 [m.group(1).upper()], "SENTENCE_CAPITALIZATION")
 
@@ -89,3 +94,16 @@ class BasicRuleChecker:
             offset += len(sentence) + 1
 
         return issues
+
+
+def _is_acronym(word: str) -> bool:
+    """Letters read one by one ("MRI", "rCBF", "US10"): the article follows their sound, which rules can't know."""
+    return any(c.isupper() for c in word[1:]) or any(c.isdigit() for c in word) or (len(word) == 1 and word.isupper())
+
+
+def _after_abbreviation(text: str, match_start: int) -> bool:
+    before = text[:match_start + 1].rstrip()
+    if not before.endswith("."):
+        return False
+    last = before[:-1].split()[-1].lower() if before[:-1].split() else ""
+    return last in _ABBREVIATIONS or len(last) == 1 or (len(last) == 3 and last[1] == ".")  # "i.e", "e.g"

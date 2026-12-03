@@ -11,7 +11,10 @@ FastAPI app (backend/app)
         ├── documents/      upload_validation → extraction → segmentation
         ├── grammar/        GrammarChecker protocol
         │     ├── basic_rules.py          (offline fallback)
-        │     └── languagetool_client.py  (self-hosted LT server)
+        │     ├── languagetool_client.py  (self-hosted LT server)
+        │     ├── gector.py               (local GECToR model, ONNX; every document)
+        │     ├── sarvam_checker.py       (opt-in AI: context → paragraph → topic → grammar → meaning)
+        │     └── combined.py             (rules win overlaps; AI reviews GECToR suggestions)
         ├── ai_detection/   AIDetector protocol (detectors: Phase 5)
         └── analysis.py     runs engines, builds the stored JSON result
    ▼

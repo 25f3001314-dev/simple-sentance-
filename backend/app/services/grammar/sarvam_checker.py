@@ -3,11 +3,19 @@
 The language model finds errors that simple rules can't (e.g. subject-verb
 agreement: "She have"), and writes a plain-language explanation for each.
 
-Context-aware: before the paragraphs are checked, one call reads the start of
-the document and returns its domain (medical, engineering, literature, ...),
-topic, English variety and the technical terms that must never be "corrected".
-Each paragraph is then checked with that context plus its neighbouring
-paragraphs, and the model also returns the paragraph's key points.
+It works in the order a careful human editor does, understanding before correcting:
+  1. Context understanding – one call reads the start of the document and returns
+     its purpose, audience, domain (medical, engineering, literature, ...), topic,
+     English variety, tone and the technical terms that must never be "corrected".
+  2. Paragraph understanding – each paragraph is read with that context and its
+     neighbours; the model states its key points and its role in the document.
+  3. Topic alignment – the model notes whether the paragraph serves the document's
+     topic and purpose, so corrections keep its terminology consistent.
+  4. Context-based grammar – only then are errors judged, by sentence structure and
+     context rather than isolated words. Suggestions from the local grammar model
+     (GECToR) are reviewed here too: the model keeps or rejects each one in context.
+  5. Meaning preservation – every fix is checked so the author's meaning, intent
+     and information are unchanged (below).
 
 Language models sometimes invent problems, so every issue the model returns
 is verified before it reaches the user:
@@ -45,27 +53,39 @@ _VALID_CATEGORIES = {"spelling", "grammar", "punctuation", "style", "clarity"}
 _DOMAINS = {"medical", "engineering", "computer science", "science", "law", "business",
             "literature", "education", "social science", "general"}
 _TONES = {"formal", "neutral", "informal"}
+_ALIGNMENT = {"on-topic", "partly", "off-topic"}
 
 CONTEXT_PROMPT = """You read the start of a document and describe it for a proofreader.
 Reply with JSON only, in exactly this shape:
-{"domain": "medical|engineering|computer science|science|law|business|literature|education|social science|general",
+{"purpose": "<what the author is trying to do, e.g. report a clinical study on X; at most 20 words>",
+ "audience": "<who it is written for, at most 8 words>",
+ "domain": "medical|engineering|computer science|science|law|business|literature|education|social science|general",
  "topic": "<what the document is about, at most 12 words>",
  "english_variety": "British|American|unclear",
  "tone": "formal|neutral|informal",
  "key_terms": ["<technical terms, acronyms, drug/gene/product names and proper nouns copied exactly from the text, at most 30>"]}"""
 
 SYSTEM_PROMPT = """You are a senior copy-editor who knows the subject well (for example a medical journal editor for medical text).
-Find real problems in the paragraph marked PARAGRAPH TO CHECK: spelling, grammar (agreement, tense, articles, prepositions, word form), punctuation, and clarity (wordy or confusing phrasing).
+Work in this order, like a careful human editor:
+1. Context: read the document purpose, audience, domain and topic you are given; they tell you what the author intends.
+2. Paragraph: understand what the paragraph marked PARAGRAPH TO CHECK says and what job it does in the document.
+3. Topic: decide whether it serves the document's topic and purpose; keep its terminology consistent with them.
+4. Grammar in context: only now look for real problems in that paragraph: spelling, grammar (agreement, tense, articles, prepositions, word form), punctuation, and clarity (wordy or confusing phrasing). Judge each sentence by its structure and the surrounding sentences, never a word in isolation.
+5. Meaning: every fix must keep the author's meaning, intent and information exactly.
 Use the document context and neighbouring paragraphs only to understand meaning; never report problems in them.
 Rules:
-- Do NOT report correct text. Do NOT report spacing. Do NOT rewrite for taste.
+- Do NOT report correct text. Do NOT report spacing. Do NOT rewrite a sentence because another version sounds nicer: if it is already correct, leave it.
 - Never change technical terms, names, numbers, units or citations. Keep the document's English variety and tone.
-- Keep the author's meaning exactly: never add or drop a fact, a negation, or change how certain a claim is (may/must).
+- Never add or drop a fact or a negation, or change how certain a claim is (may/must).
 - A fix must fit the whole paragraph and the sentences around it.
 - Quote the shortest exact span that needs changing.
+- If LOCAL MODEL SUGGESTIONS are listed, review each one: "keep" only if it fixes a real error in this context without changing the meaning; otherwise "reject". Do not repeat them in "issues".
 
 Reply with JSON only, in exactly this shape:
 {"key_points": ["<the paragraph's main points, 1 to 3 short phrases>"],
+ "role": "<the paragraph's job in the document, at most 10 words>",
+ "topic_alignment": {"status": "on-topic|partly|off-topic", "note": "<one short sentence>"},
+ "candidate_reviews": [{"id": <suggestion number>, "verdict": "keep|reject", "reason": "<one short sentence>"}],
  "issues": [{"original": "<exact text copied from the paragraph, as short as possible but unique>",
              "replacement": "<best corrected text for that span>",
              "alternatives": ["<other good corrections, at most 2, may be empty>"],
@@ -79,6 +99,8 @@ If there are no problems, return an empty issues list."""
 
 @dataclass
 class DocumentContext:
+    purpose: str = ""
+    audience: str = ""
     domain: str = "general"
     topic: str = ""
     english_variety: str = "unclear"
@@ -95,6 +117,7 @@ class SarvamChecker:
         self.context = DocumentContext()
         self._neighbours: dict[int, tuple[str, str]] = {}
         self._key_points: dict[int, list[str]] = {}
+        self._paragraphs: dict[int, dict[str, str]] = {}  # role and topic alignment per paragraph
 
     @classmethod
     def from_api_key(cls, api_key: str, timeout_seconds: float = 60.0) -> "SarvamChecker":
@@ -121,6 +144,8 @@ class SarvamChecker:
         tone = str(data.get("tone", "neutral")).lower()
         terms = [str(t).strip() for t in data.get("key_terms", []) if isinstance(t, str)]
         self.context = DocumentContext(
+            purpose=str(data.get("purpose", "")).strip()[:160],
+            audience=str(data.get("audience", "")).strip()[:80],
             domain=domain if domain in _DOMAINS else "general",
             topic=str(data.get("topic", "")).strip()[:120],
             english_variety=variety if variety in {"British", "American"} else "unclear",
@@ -130,28 +155,61 @@ class SarvamChecker:
         )
 
     def notes(self) -> dict:
-        """What the reviewer sees next to suggestions: document context and per-paragraph key points."""
+        """What the reviewer sees next to suggestions: document context, key points, paragraph roles."""
         return {
             "document": asdict(self.context),
             "key_points": {str(i): pts for i, pts in sorted(self._key_points.items())},
+            "paragraphs": {str(i): info for i, info in sorted(self._paragraphs.items())},
         }
 
     # ---- paragraph check ----------------------------------------------------------
 
     def check(self, paragraph_index: int, text: str) -> list[GrammarIssue]:
+        return self.check_and_review(paragraph_index, text)[0]
+
+    def check_and_review(self, paragraph_index: int, text: str, candidates: list[GrammarIssue] = ()
+                         ) -> tuple[list[GrammarIssue], dict[int, tuple[bool, str]]]:
+        """Check one paragraph and review other engines' suggestions for it.
+
+        Returns the verified AI issues and, per candidate index, (keep, reason) for the
+        candidates the model reviewed. Candidates it did not mention are left to the caller.
+        """
         if len(text.split()) < MIN_WORDS_FOR_AI:
-            return []
-        data = chat_json(self._client, SYSTEM_PROMPT, self._user_message(paragraph_index, text))
+            return [], {}
+        data = chat_json(self._client, SYSTEM_PROMPT, self._user_message(paragraph_index, text, candidates))
         points = [str(p).strip() for p in data.get("key_points", []) if isinstance(p, str) and p.strip()]
         if points:
             self._key_points[paragraph_index] = points[:3]
+        self._remember_paragraph(paragraph_index, data)
         items = data.get("issues", [])
-        return self._verified_issues(paragraph_index, text, [i for i in items if isinstance(i, dict)])
+        issues = self._verified_issues(paragraph_index, text, [i for i in items if isinstance(i, dict)])
+        return issues, _reviews(data.get("candidate_reviews"), len(candidates))
 
-    def _user_message(self, paragraph_index: int, text: str) -> str:
+    def _remember_paragraph(self, paragraph_index: int, data: dict) -> None:
+        info: dict[str, str] = {}
+        role = data.get("role")
+        if isinstance(role, str) and role.strip():
+            info["role"] = role.strip()[:100]
+        alignment = data.get("topic_alignment")
+        if isinstance(alignment, dict):
+            status = str(alignment.get("status", "")).lower()
+            if status in _ALIGNMENT:
+                info["topic_alignment"] = status
+                note = alignment.get("note")
+                if isinstance(note, str) and note.strip():
+                    info["alignment_note"] = note.strip()[:200]
+        if info:
+            self._paragraphs[paragraph_index] = info
+
+    def _user_message(self, paragraph_index: int, text: str, candidates: list[GrammarIssue] = ()) -> str:
         ctx = self.context
         prev, nxt = self._neighbours.get(paragraph_index, ("", ""))
-        lines = [f"Document domain: {ctx.domain}."]
+        lines = []
+        if ctx.purpose:
+            lines.append(f"Document purpose: {ctx.purpose}.")
+        if ctx.audience:
+            lines.append(f"Audience: {ctx.audience}.")
+        lines.append(f"Document domain: {ctx.domain}.")
         if ctx.topic:
             lines.append(f"Topic: {ctx.topic}.")
         if ctx.english_variety != "unclear":
@@ -163,6 +221,12 @@ class SarvamChecker:
             lines.append(f"Previous paragraph (context only): {prev}")
         if nxt:
             lines.append(f"Next paragraph (context only): {nxt}")
+        if candidates:
+            lines.append("LOCAL MODEL SUGGESTIONS (review each):")
+            for n, c in enumerate(candidates, 1):
+                original = text[c.offset:c.offset + c.length]
+                lines.append(f'{n}. "{original}" -> "{c.replacements[0] if c.replacements else ""}" '
+                             f'in: "{_sentence_around(text, c.offset, c.length)}"')
         lines.append(f"PARAGRAPH TO CHECK:\n{text}")
         return "\n".join(lines)
 
@@ -236,3 +300,30 @@ def _first_words(text: str, n: int) -> str:
 def _last_words(text: str, n: int) -> str:
     return " ".join(text.split()[-n:])
 
+
+
+def _reviews(raw: Any, count: int) -> dict[int, tuple[bool, str]]:
+    """Model verdicts keyed by 0-based candidate index; anything malformed is ignored."""
+    out: dict[int, tuple[bool, str]] = {}
+    if not isinstance(raw, list):
+        return out
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            index = int(item.get("id")) - 1
+        except (TypeError, ValueError):
+            continue
+        verdict = str(item.get("verdict", "")).lower()
+        if 0 <= index < count and verdict in ("keep", "reject"):
+            reason = item.get("reason")
+            out[index] = (verdict == "keep", reason.strip()[:200] if isinstance(reason, str) else "")
+    return out
+
+
+def _sentence_around(text: str, offset: int, length: int) -> str:
+    start = text.rfind(". ", 0, offset)
+    start = 0 if start == -1 else start + 2
+    end = text.find(". ", offset + length)
+    end = len(text) if end == -1 else end + 1
+    return text[start:end].strip()[:300]

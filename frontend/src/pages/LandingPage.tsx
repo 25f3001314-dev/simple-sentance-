@@ -86,7 +86,7 @@ export function LandingPage() {
         <div className="mt-6"><HeroVisual /></div>
 
         <div className="flex items-end justify-between pb-10 text-left text-[11px] text-ink/45">
-          <p>Built on open research —<br />rule-based checks, Fast-DetectGPT, optional Sarvam AI.</p>
+          <p>Built on open research —<br />rule-based checks, GECToR, Fast-DetectGPT, optional Sarvam AI.</p>
           <p className="text-right">✦<br />Less noise.<br />More clarity.</p>
         </div>
       </section>

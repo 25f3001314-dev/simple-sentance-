@@ -136,3 +136,60 @@ def test_combined_survives_context_failure():
     combined = CombinedChecker(BasicRuleChecker(), SarvamChecker(FakeClient(RuntimeError("timeout"))))
     combined.prepare([{"index": 0, "text": TEXT}])  # must not raise
     assert combined.notes()["document"]["domain"] == "general"
+
+
+def test_five_steps_context_paragraph_role_and_topic_alignment():
+    paragraphs = [{"index": 0, "text": "Asthma is a chronic disease of the airways and affects sleep."},
+                  {"index": 1, "text": "We recruited 40 adults with asthma from two clinics in 2023."}]
+    context = json.dumps({"purpose": "report a study of sleep timing in asthma", "audience": "clinicians",
+                          "domain": "medical", "topic": "sleep and asthma", "key_terms": []})
+    reply = json.dumps({"key_points": ["40 adults recruited"], "role": "describes the study sample",
+                        "topic_alignment": {"status": "on-topic", "note": "Defines who was studied."},
+                        "issues": []})
+    client = SequenceClient(context, reply)
+    checker = SarvamChecker(client)
+    checker.prepare(paragraphs)
+    checker.check(1, paragraphs[1]["text"])
+
+    prompt = client.prompts[-1]
+    assert prompt.startswith("Document purpose: report a study of sleep timing in asthma.\nAudience: clinicians.")
+    notes = checker.notes()
+    assert notes["document"]["purpose"] == "report a study of sleep timing in asthma"
+    assert notes["paragraphs"] == {"1": {"role": "describes the study sample", "topic_alignment": "on-topic",
+                                         "alignment_note": "Defines who was studied."}}
+
+
+class LocalModel:
+    """Stands in for the local grammar model: fixed suggestions with source "gector"."""
+    name = "gector"
+
+    def __init__(self, *spans: tuple[str, str]):
+        self.spans = spans
+
+    def check(self, paragraph_index, text):
+        from app.services.grammar.base import GrammarIssue
+        return [GrammarIssue(paragraph_index, text.find(o), len(o), "grammar", "error", "Local fix.", [r],
+                             "GECTOR", "gector") for o, r in self.spans]
+
+
+def test_ai_reviews_local_model_suggestions_in_context():
+    text = "The results was clear and the data shows a trend."
+    reply = json.dumps({"candidate_reviews": [{"id": 1, "verdict": "keep", "reason": "'results' is plural."},
+                                              {"id": 2, "verdict": "reject", "reason": "'data' as singular is fine."}],
+                        "issues": []})
+    client = SequenceClient(reply)
+    combined = CombinedChecker(LocalModel(("was", "were"), ("shows", "show")), SarvamChecker(client))
+    issues = combined.check(0, text)
+    assert [(i.replacements, i.message) for i in issues] == [(["were"], "'results' is plural.")]
+    assert '1. "was" -> "were" in: "The results was clear and the data shows a trend."' in client.prompts[-1]
+
+    # If the AI call fails, the local suggestions stay.
+    failing = CombinedChecker(LocalModel(("was", "were")), SarvamChecker(FakeClient(RuntimeError("timeout"))))
+    assert [i.replacements for i in failing.check(0, text)] == [["were"]]
+
+
+def test_long_sentence_advice_does_not_hide_fixes_inside_it():
+    long_text = "She have " + " ".join(f"idea{n}" for n in range(45)) + " today."
+    reply = _reply({"original": "She have", "replacement": "She has"})
+    issues = CombinedChecker(BasicRuleChecker(), SarvamChecker(FakeClient(reply))).check(0, long_text)
+    assert {i.rule_id for i in issues} == {"LONG_SENTENCE", "AI_PROOFREAD"}

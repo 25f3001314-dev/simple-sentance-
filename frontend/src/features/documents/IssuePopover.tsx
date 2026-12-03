@@ -7,6 +7,12 @@ import { useEffect, useRef } from 'react'
 import type { GrammarIssue, WritingContext } from '../../services/api'
 import { CATEGORY_STYLES } from './issues'
 
+const ALIGNMENT_STYLES = {
+  'on-topic': 'bg-lime-100 text-lime-800',
+  partly: 'bg-amber-100 text-amber-800',
+  'off-topic': 'bg-red-100 text-red-700',
+} as const
+
 interface Props {
   issue: GrammarIssue
   original: string
@@ -23,6 +29,7 @@ export function IssuePopover({ issue, original, context, onAccept, onDismiss, on
   const style = CATEGORY_STYLES[issue.category]
   const [best, ...alternatives] = issue.replacements
   const keyPoints = context?.key_points[String(issue.paragraph_index)] ?? []
+  const paragraph = context?.paragraphs?.[String(issue.paragraph_index)]
   const doc = context?.document
 
   // Close on Escape or a click anywhere outside the popover and the highlights.
@@ -51,6 +58,7 @@ export function IssuePopover({ issue, original, context, onAccept, onDismiss, on
         <span className="font-semibold">{style.label}</span>
         <span className="text-ink/40">· {issue.severity === 'error' ? 'Error' : 'Suggestion'}</span>
         {issue.source === 'sarvam-ai' && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">AI</span>}
+        {issue.source === 'gector' && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700">Grammar model</span>}
         <button type="button" onClick={onClose} aria-label="Close" className="ml-auto text-ink/35 hover:text-ink">✕</button>
       </div>
 
@@ -78,12 +86,28 @@ export function IssuePopover({ issue, original, context, onAccept, onDismiss, on
 
       <p className="mt-3 text-[12px] text-ink/60">{issue.message}</p>
 
-      {keyPoints.length > 0 && (
+      {(keyPoints.length > 0 || paragraph?.role) && (
         <div className="mt-3 rounded-xl bg-paper p-3">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-ink/40">Paragraph key points</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12px] text-ink/70">
-            {keyPoints.map((point) => <li key={point}>{point}</li>)}
-          </ul>
+          {paragraph?.role && (
+            <p className="mb-1.5 text-[12px] text-ink/70">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-ink/40">Paragraph role </span>
+              {paragraph.role}
+              {paragraph.topic_alignment && (
+                <span title={paragraph.alignment_note}
+                  className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${ALIGNMENT_STYLES[paragraph.topic_alignment]}`}>
+                  {paragraph.topic_alignment}
+                </span>
+              )}
+            </p>
+          )}
+          {keyPoints.length > 0 && (
+            <>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-ink/40">Paragraph key points</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12px] text-ink/70">
+                {keyPoints.map((point) => <li key={point}>{point}</li>)}
+              </ul>
+            </>
+          )}
         </div>
       )}
       {doc && doc.domain !== 'general' && (

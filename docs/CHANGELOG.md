@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0 — 2026-12-03
+- Local grammar model on the server for every document: GECToR
+  (proofbird/gector-bert-en, Apache-2.0, ONNX). Finds subject–verb agreement, article,
+  verb-form, singular/plural, confused-word (its/it's, than/then) and repeated-word
+  errors; tuned for minimum false corrections (0.8 % of sentences in published
+  professional writing). "Grammar model" badge on its suggestions. Comparison of the
+  three GECToR versions in docs/GRAMMAR_MODEL_EVALUATION.md.
+- AI proofreading now works in five steps: document purpose and audience → paragraph
+  key points and role → topic alignment → grammar judged in context (including a review
+  of every grammar-model suggestion) → meaning preservation. Paragraph role and topic
+  alignment appear in the suggestion popover.
+- Fixes: advice without a fix ("long sentence") no longer hides the errors inside that
+  sentence (highlights and AI results); "an RFE"/"an rCBF" and words after "i.e."/"vs."
+  are no longer flagged by the basic rules.
+
 ## 0.5.0 — 2026-12-03
 - Rewriting: select text (or use "Rewrite sentence" in a suggestion) and choose
   Clearer, Shorter, Professional or Natural. Up to three options, each checked for

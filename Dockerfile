@@ -25,6 +25,16 @@ RUN python -c "import os, urllib.request; \
 base='https://huggingface.co/${GPT2_REPO}/resolve/${GPT2_REVISION}/'; \
 dest='/home/app/models/gpt2'; os.makedirs(dest + '/onnx', exist_ok=True); \
 [urllib.request.urlretrieve(base + f, f'{dest}/{f}') for f in ('tokenizer.json', 'onnx/model.onnx')]"
+
+# Local grammar model: GECToR, bert-base-cased, ONNX (Apache-2.0, see its NOTICE), pinned to a commit
+# so suggestions match the evaluation in docs/GRAMMAR_MODEL_EVALUATION.md.
+ARG GEC_REPO=proofbird/gector-bert-en
+ARG GEC_REVISION=1b999f25dd798388efa517dd0ab7c8746b90b75c
+RUN python -c "import os, urllib.request; \
+base='https://huggingface.co/${GEC_REPO}/resolve/${GEC_REVISION}/'; \
+dest='/home/app/models/gector'; os.makedirs(dest, exist_ok=True); \
+[urllib.request.urlretrieve(base + f, f'{dest}/{f}') for f in ('config.json', 'tokenizer.json', 'model.onnx', \
+'verb-form-vocab.txt', 'LICENSE', 'NOTICE')]"
 COPY backend/app ./app
 COPY --from=frontend /build/dist /home/app/frontend-dist
 
@@ -32,6 +42,7 @@ COPY --from=frontend /build/dist /home/app/frontend-dist
 ENV LEXIS_ENVIRONMENT=production \
     LEXIS_FRONTEND_DIST=/home/app/frontend-dist \
     LEXIS_AI_DETECTOR_MODEL_DIR=/home/app/models/gpt2 \
+    LEXIS_GEC_MODEL_DIR=/home/app/models/gector \
     LEXIS_DATABASE_URL=sqlite:////tmp/lexis.db \
     LEXIS_UPLOAD_DIR=/tmp/lexis-uploads \
     LEXIS_CORS_ORIGINS='[]'
