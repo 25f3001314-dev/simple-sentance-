@@ -119,14 +119,21 @@ machine-written news, science and Wikipedia-topic text) that should not match.
 | Test split | Matched |
 | --- | --- |
 | Copied from scholarly abstracts (n = 56) | **96.4 %** [87.9–99.0] |
-| Copied from Wikipedia | WIKI_COPIED |
-| Unpublished text (n = 150) — false matches | **0.7 %** (1 sentence) [0.1–3.7] |
+| Copied from Wikipedia (n = 40, subsample) | **52.5 %** [37.5–67.1] |
+| Unpublished text (n = 150) — false matches, scholarly index | **0.7 %** (1 sentence) [0.1–3.7] |
+| Unpublished text (n = 40) — false matches, Wikipedia | **0 %** [0–8.8] |
 | Lightly reworded copies (n = 39) | **0 %** |
 
 The one false match was a machine-written sentence ending in a stock list ("… in various
 fields, including computer vision, natural language processing, and speech recognition").
 
-WIKI_NOTE
+The Wikipedia part was measured on an 80-sentence subsample (40 copied, 40 unpublished),
+because Wikipedia's per-IP rate limit made the full set impractical from a shared
+cloud IP. Every one of the 19 missed copies got **no search result at all**: the
+comparison itself never failed on a returned page. The copied sentences come from
+SQuAD (Wikipedia as of 2016), so many have likely been edited since; at least one
+is not encyclopedia text at all (label noise). We did not verify each case, so treat
+52.5 % as a lower bound for text copied from current Wikipedia, not a measured rate.
 
 ### Limits (stated in the product)
 
