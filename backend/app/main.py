@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, documents
+from app.api import auth, citations, documents
 from app.core.config import get_settings
 from app.db import Base, engine
 from app.services.analysis import ai_proofreading_available
@@ -29,6 +29,7 @@ def create_app() -> FastAPI:
                        allow_methods=["*"], allow_headers=["*"])
     app.include_router(auth.router)
     app.include_router(documents.router)
+    app.include_router(citations.router)
 
     @app.get("/api/health", tags=["meta"])
     def health() -> dict:

@@ -7,6 +7,7 @@ Browser (React SPA)
 FastAPI app (backend/app)
    ├── api/auth.py          register / login / me
    ├── api/documents.py     upload → background processing → poll detail
+   ├── api/citations.py     find sources (on click) · originality check (background job)
    └── services/
         ├── documents/      upload_validation → extraction → segmentation
         ├── grammar/        GrammarChecker protocol
@@ -16,6 +17,8 @@ FastAPI app (backend/app)
         │     ├── sarvam_checker.py       (opt-in AI: context → paragraph → topic → grammar → meaning)
         │     └── combined.py             (rules win overlaps; AI reviews GECToR suggestions)
         ├── ai_detection/   AIDetector protocol (detectors: Phase 5)
+        ├── citations/      claims.py (local) · sources.py (OpenAlex/Crossref, APA/MLA/Chicago)
+        │                   · originality.py (Wikipedia + OpenAlex phrase search, local matching)
         └── analysis.py     runs engines, builds the stored JSON result
    ▼
 SQLite (users, documents + analysis JSON)   storage/uploads (original files)

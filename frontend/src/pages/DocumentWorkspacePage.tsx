@@ -5,7 +5,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { CitationsPanel, passageKey, type Passage } from '../features/documents/CitationsPanel'
 import { HighlightedParagraph } from '../features/documents/HighlightedParagraph'
+import { MarkedParagraph, type Mark } from '../features/documents/MarkedParagraph'
 import { CATEGORY_STYLES, isSuperseded, issueKey, sentenceAround, withRewrites, type Decisions } from '../features/documents/issues'
 import { IssuePopover } from '../features/documents/IssuePopover'
 import { anchorBelow, RewritePanel, selectionTarget, type RewriteTarget } from '../features/documents/RewritePanel'
@@ -15,7 +17,7 @@ import { api, type DocumentDetail, type GrammarIssue, type ParagraphDetection } 
 import { formatPercent } from '../utils/format'
 
 const POLL_INTERVAL_MS = 1500
-type Tab = 'grammar' | 'ai'
+type Tab = 'grammar' | 'ai' | 'sources'
 
 export function DocumentWorkspacePage() {
   const id = Number(useParams().id)
@@ -31,6 +33,8 @@ export function DocumentWorkspacePage() {
   const [rewriteTarget, setRewriteTarget] = useState<RewriteTarget | null>(null)
   const [selectionHint, setSelectionHint] = useState<{ target: RewriteTarget | null; message: string | null; top: number; left: number } | null>(null)
   const [aiAvailable, setAiAvailable] = useState(false)
+  const [sourcePassage, setSourcePassage] = useState<Passage | null>(null)
+  const [activeSource, setActiveSource] = useState<string | null>(null)
 
   const load = useCallback(() => api.getDocument(id).then(setDoc).catch((e: Error) => setError(e.message)), [id])
 
@@ -44,11 +48,13 @@ export function DocumentWorkspacePage() {
   }, [selectionHint])
   useEffect(() => { api.health().then((h) => setAiAvailable(h.ai_proofreading)).catch(() => setAiAvailable(false)) }, [])
   const processing = doc?.status === 'uploaded' || doc?.status === 'extracted'
+  // Also poll while an originality check runs in the background.
+  const checking = doc?.analysis?.originality?.status === 'running'
   useEffect(() => {
-    if (!processing) return
+    if (!processing && !checking) return
     const t = setInterval(load, POLL_INTERVAL_MS)
     return () => clearInterval(t)
-  }, [processing, load])
+  }, [processing, checking, load])
 
   const issues = useMemo(() => doc?.analysis?.grammar.issues ?? [], [doc])
   const detections = useMemo(() => {
@@ -60,6 +66,24 @@ export function DocumentWorkspacePage() {
   const isResolved = (i: GrammarIssue) => decisions[issueKey(i)] !== undefined || isSuperseded(i, rewrites)
   const openIssues = issues.filter((i) => !isResolved(i) && (filter === 'all' || i.severity === filter))
   const writingContext = doc?.analysis?.grammar.context
+  const claims = useMemo(() => doc?.analysis?.citations?.claims ?? [], [doc])
+  const marks = useMemo(() => {
+    const map = new Map<number, Mark[]>()
+    const add = (i: number, m: Mark) => map.set(i, [...(map.get(i) ?? []), m])
+    for (const c of claims) {
+      const passage = { paragraphIndex: c.paragraph_index, start: c.offset, end: c.offset + c.length }
+      add(c.paragraph_index, { start: passage.start, end: passage.end, kind: 'claim', passage })
+    }
+    const report = doc?.analysis?.originality
+    for (const m of report?.status === 'done' ? report.matches ?? [] : []) {
+      for (const [start, end] of m.spans) add(m.paragraph_index, { start, end, kind: 'match', title: `Matches source ${m.source + 1}: ${report?.sources?.[m.source]?.title ?? ''}` })
+    }
+    return map
+  }, [claims, doc])
+  const focusPassage = (p: Passage) => {
+    setActiveSource(passageKey(p))
+    document.getElementById(`para-${p.paragraphIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
 
   const decide = (issue: GrammarIssue, decision: 'accepted' | 'rejected', choice = 0) => {
     setDecisions((d) => ({ ...d, [issueKey(issue)]: decision === 'accepted' ? { accepted: choice } : 'rejected' }))
@@ -68,11 +92,11 @@ export function DocumentWorkspacePage() {
   const closePopover = useCallback(() => setSelected(null), [])
   const closeRewrite = useCallback(() => setRewriteTarget(null), [])
 
-  const acceptRewrite = (target: RewriteTarget, text: string, explanation: string) => {
+  const acceptRewrite = (target: RewriteTarget, text: string, explanation: string, source = 'sarvam-ai') => {
     const rewrite: GrammarIssue = {
       paragraph_index: target.paragraphIndex, offset: target.start, length: target.end - target.start,
       category: 'clarity', severity: 'suggestion', message: explanation, replacements: [text],
-      rule_id: `REWRITE_${Date.now()}`, source: 'sarvam-ai',
+      rule_id: `REWRITE_${Date.now()}`, source,
     }
     // A new rewrite replaces any earlier one it overlaps.
     setRewrites((list) => [...list.filter((r) => !isSuperseded(r, [rewrite])), rewrite])
@@ -80,8 +104,16 @@ export function DocumentWorkspacePage() {
     setRewriteTarget(null)
   }
 
+  /** Puts an in-text citation before the sentence's final punctuation, like an accepted rewrite. */
+  const insertCitation = (p: Passage, inText: string) => {
+    const text = doc?.paragraphs.find((x) => x.index === p.paragraphIndex)?.text ?? ''
+    const last = text[p.end - 1] ?? ''
+    const replacement = /[.!?]/.test(last) ? ` ${inText}${last}` : `${last} ${inText}`
+    acceptRewrite({ paragraphIndex: p.paragraphIndex, start: p.end - 1, end: p.end, anchor: { top: 0, left: 0 } }, replacement, `Citation added: ${inText}`, 'citation')
+  }
+
   const onTextMouseUp = () => {
-    if (!aiAvailable || !doc) return
+    if (!doc) return
     const target = selectionTarget(doc.paragraphs)
     if (target === null) { setSelectionHint(null); return }
     const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect()
@@ -152,15 +184,18 @@ export function DocumentWorkspacePage() {
           <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
             {/* Document text */}
             <article onMouseUp={onTextMouseUp} className="rounded-3xl border border-ink/10 bg-white p-6 sm:p-10">
-              {aiAvailable && (
-                <p className="mb-6 text-[11px] text-ink/40">Tip: select any sentence to rewrite it — clearer, shorter, more professional or more natural.</p>
-              )}
+              <p className="mb-6 text-[11px] text-ink/40">
+                {aiAvailable ? 'Tip: select any sentence to rewrite it or to find published sources for it.' : 'Tip: select any sentence to find published sources for it.'}
+              </p>
               {doc.paragraphs.map((p, i) => (
                 <section key={p.index} id={`para-${p.index}`}
                   className={`mb-5 transition ${tab === 'ai' && (detections.get(p.index)?.ai_probability ?? -1) >= aiThreshold ? '-mx-3 rounded-xl border-l-4 border-violet-400 bg-violet-50 px-3 py-1' : ''}`}>
                   {(i === 0 || doc.paragraphs[i - 1].page !== p.page) && (
                     <p className="mb-3 text-[10px] font-semibold uppercase tracking-widest text-ink/35">Page {p.page}</p>
                   )}
+                  {tab === 'sources' ? (
+                    <MarkedParagraph paragraph={p} marks={marks.get(p.index) ?? []} activeKey={activeSource} onClaim={focusPassage} />
+                  ) : (
                   <HighlightedParagraph paragraph={p}
                     issues={withRewrites(issues.filter((x) => x.paragraph_index === p.index), rewrites.filter((r) => r.paragraph_index === p.index))}
                     decisions={decisions} selectedKey={selected ? issueKey(selected) : null} onSelect={(x) => { setTab('grammar'); setSelected(x) }}
@@ -173,6 +208,7 @@ export function DocumentWorkspacePage() {
                           setRewriteTarget({ paragraphIndex: p.index, start, end, anchor: { top: rect.top + window.scrollY, left: rect.left + window.scrollX } })
                         } : undefined} />
                     )} />
+                  )}
                 </section>
               ))}
             </article>
@@ -180,9 +216,9 @@ export function DocumentWorkspacePage() {
             {/* Side panel */}
             <aside className="lg:sticky lg:top-6 lg:self-start">
               <div className="flex rounded-full border border-ink/10 bg-white p-1 text-xs font-medium">
-                {(['grammar', 'ai'] as Tab[]).map((t) => (
+                {(['grammar', 'sources', 'ai'] as Tab[]).map((t) => (
                   <button key={t} onClick={() => setTab(t)} className={`flex-1 rounded-full py-2 transition ${tab === t ? 'bg-ink text-white' : 'text-ink/60'}`}>
-                    {t === 'grammar' ? `Writing (${openIssues.length})` : 'AI detection'}
+                    {t === 'grammar' ? `Writing (${openIssues.length})` : t === 'sources' ? `Sources (${claims.length})` : 'AI detection'}
                   </button>
                 ))}
               </div>
@@ -203,6 +239,9 @@ export function DocumentWorkspacePage() {
                     ))}
                   </div>
                 </div>
+              ) : tab === 'sources' ? (
+                <CitationsPanel doc={doc} selected={sourcePassage} activeKey={activeSource} onFocus={focusPassage}
+                  onInsert={insertCitation} onReload={load} />
               ) : (
                 <AIDetectionPanel doc={doc} threshold={aiThreshold} />
               )}
@@ -212,11 +251,24 @@ export function DocumentWorkspacePage() {
           {selectionHint && !rewriteTarget && createPortal(
             <div data-selection-hint className="absolute z-40" style={{ top: selectionHint.top, left: selectionHint.left }}>
               {selectionHint.target ? (
-                <button type="button" onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => { setRewriteTarget(selectionHint.target); setSelectionHint(null) }}
-                  className="rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-white shadow-lg hover:bg-ink/85">
-                  ✦ Rewrite selection
-                </button>
+                <div className="flex gap-1.5">
+                  {aiAvailable && (
+                    <button type="button" onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { setRewriteTarget(selectionHint.target); setSelectionHint(null) }}
+                      className="rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-white shadow-lg hover:bg-ink/85">
+                      ✦ Rewrite selection
+                    </button>
+                  )}
+                  <button type="button" onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      const t = selectionHint.target!
+                      const p = { paragraphIndex: t.paragraphIndex, start: t.start, end: t.end }
+                      setSourcePassage(p); setActiveSource(passageKey(p)); setTab('sources'); setSelectionHint(null)
+                    }}
+                    className="rounded-full bg-white px-3 py-1.5 text-[12px] font-medium text-ink shadow-lg ring-1 ring-ink/15 hover:ring-ink/40">
+                    Find sources
+                  </button>
+                </div>
               ) : (
                 <p className="rounded-full bg-white px-3 py-1.5 text-[11px] text-ink/60 shadow-lg ring-1 ring-ink/10">{selectionHint.message}</p>
               )}

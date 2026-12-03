@@ -36,6 +36,31 @@ elif system.startswith("grammarly"):
     run = gector(GrammarlyTagger(S / "gec/grammarly/roberta_1_gectorv2.th", S / "gec/grammarly", S / "gec/gotutiyan-roberta", threads=2),
                  S / "gec/grammarly/verb-form-vocab.txt", min_error_prob=0.7 if strict else 0.5,
                  min_token_prob=0.7 if strict else 0.0, keep_confidence=0.2, strip_terminator=False, batch_size=32)
+elif system.startswith("gramformer"):
+    # Gramformer corrector (T5). Deterministic beam search instead of its sampled beams, for reproducibility.
+    import torch
+    from transformers import AutoTokenizer, T5Config, T5ForConditionalGeneration
+    from seq2seq_edits import edits as seq_edits
+    torch.set_num_threads(4)
+    md = S / "gec/gramformer"
+    tok = AutoTokenizer.from_pretrained(md)
+    model = T5ForConditionalGeneration(T5Config.from_pretrained(md))
+    state = torch.load(md / "pytorch_model.bin", map_location="cpu", weights_only=True)
+    print("missing/unexpected:", model.load_state_dict(state, strict=False), flush=True)
+    model.tie_weights()
+    model.eval()
+
+    def run(texts):
+        order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+        out = [None] * len(texts)
+        for k in range(0, len(order), 16):
+            idx = order[k:k + 16]
+            enc = tok(["gec: " + texts[i] for i in idx], return_tensors="pt", padding=True, truncation=True, max_length=128)
+            with torch.no_grad():
+                gen = model.generate(**enc, num_beams=5, max_length=128, early_stopping=True)
+            for i, g in zip(idx, tok.batch_decode(gen, skip_special_tokens=True)):
+                out[i] = seq_edits(texts[i], g.strip())
+        return out
 elif system == "spell":
     import re
     from spellchecker import SpellChecker

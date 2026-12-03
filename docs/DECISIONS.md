@@ -49,3 +49,11 @@
     the paragraph call also lists the grammar model's suggestions and the language model
     keeps or rejects each one (its reason becomes the explanation). If that call fails,
     the suggestions stay: they already passed the deterministic guards.
+14. **Citations and originality from open indexes, no new LLM** — Gemini's free tier may
+    use prompts for training and human review, Grok has no free API, plagiarism APIs are
+    paid. Claim detection is local cue matching tuned for precision (70.7 % on CiteWorth
+    test vs a 31.5 % base rate; recall 6 %). Sources come from OpenAlex/Crossref and are
+    re-ranked locally. Originality sends only 8-word phrases to Wikipedia and OpenAlex and
+    counts a sentence only when 10+ identical words in a row cover 40 % of it, so stock
+    phrases do not count (0.7 % false matches on unpublished text). Reworded copying is
+    not detected and the UI says so. Details: docs/CITATION_EVALUATION.md.

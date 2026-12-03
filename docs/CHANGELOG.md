@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 — 2026-12-03
+- Sources tab. Claims that may need a source are underlined (local check; 71 % precision
+  on CiteWorth published papers). "Find sources" searches OpenAlex (Crossref as fallback)
+  with the claim's topic words, re-ranks by abstract match, and gives APA 7 / MLA 9 /
+  Chicago references with an in-text citation to insert. Any selected passage can be
+  searched too. With AI proofreading on, Sarvam labels each source supports /
+  contradicts / related.
+- Originality check (on click): up to 40 sentences compared with Wikipedia and scholarly
+  abstracts; percentage of matching text, matching sources, highlighted passages.
+  Clear limits shown (not the whole web, rewording not detected).
+- Methodology page: claims, sources and originality sections. Evaluation in
+  docs/CITATION_EVALUATION.md.
+
 ## 0.6.0 — 2026-12-03
 - Local grammar model on the server for every document: GECToR
   (proofbird/gector-bert-en, Apache-2.0, ONNX). Finds subject–verb agreement, article,

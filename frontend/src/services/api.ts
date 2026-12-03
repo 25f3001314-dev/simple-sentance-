@@ -55,6 +55,32 @@ export interface RewriteResult { original: string; goal: RewriteGoal; rewrites: 
 
 export interface ParagraphDetection { paragraph_index: number; ai_probability: number | null; reason: string | null }
 
+/** A sentence that may need a source: it relies on outside evidence and has no citation. */
+export interface Claim { paragraph_index: number; offset: number; length: number; kind: string; message: string }
+export type CitationStyle = 'apa' | 'mla' | 'chicago'
+export interface FoundSource {
+  title: string; authors: string[]; year: number | null; venue: string; doi: string; url: string
+  open_access_url: string; cited_by: number; index: 'openalex' | 'crossref'
+  relevance: number; closest_sentence: string
+  citations: Record<CitationStyle, string>; in_text: Record<CitationStyle, string>
+  /** From the optional AI review (only with AI proofreading consent). */
+  verdict: 'supports' | 'contradicts' | 'related' | null; verdict_reason: string
+}
+export interface SourcesResult { claim: string; query: string; sources: FoundSource[]; index: string | null; ai_reviewed: boolean }
+export interface OriginalityReport {
+  status: 'running' | 'done' | 'failed'
+  message?: string
+  started_at?: string
+  matched_share?: number
+  checked_sentences?: number
+  eligible_sentences?: number
+  checked_words?: number
+  matched_words?: number
+  sources?: { title: string; url: string; index: 'wikipedia' | 'openalex'; matched_words: number }[]
+  matches?: { paragraph_index: number; offset: number; length: number; matched_words: number; words: number; source: number; spans: [number, number][] }[]
+  indexes_unavailable?: string[]
+}
+
 export interface Analysis {
   word_count: number
   pages_without_text: number[]
@@ -77,6 +103,9 @@ export interface Analysis {
     overall_ai_probability: number | null
     paragraphs: ParagraphDetection[]
   }
+  /** Missing on documents analysed before citations were added. */
+  citations?: { claims: Claim[]; cited_sentences: number; has_references: boolean }
+  originality?: OriginalityReport
 }
 
 export interface DocumentDetail extends DocumentSummary {
@@ -151,4 +180,9 @@ export const api = {
   /** Explicit user request: sends this passage and its paragraph to the AI provider. */
   rewrite: (id: number, body: { paragraph_index: number; start: number; end: number; goal: RewriteGoal }) =>
     request<RewriteResult>(`/api/documents/${id}/rewrite`, { method: 'POST', body: JSON.stringify(body) }),
+  /** Explicit user request: sends the passage's topic words to OpenAlex (or Crossref). */
+  findSources: (id: number, body: { paragraph_index: number; start: number; end: number }) =>
+    request<SourcesResult>(`/api/documents/${id}/sources`, { method: 'POST', body: JSON.stringify(body) }),
+  /** Explicit user request: sends short phrases from the document to Wikipedia and OpenAlex search. */
+  startOriginality: (id: number) => request<OriginalityReport>(`/api/documents/${id}/originality`, { method: 'POST' }),
 }

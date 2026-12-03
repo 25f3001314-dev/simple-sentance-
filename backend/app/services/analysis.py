@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from app.core.config import get_settings
 from app.services.ai_detection.base import AIDetector
+from app.services.citations.claims import find_claims
 from app.services.grammar.base import GrammarChecker
 from app.services.grammar.basic_rules import BasicRuleChecker
 from app.services.grammar.combined import CombinedChecker
@@ -114,8 +115,17 @@ def run_ai_detection(paragraphs: list[dict], detector: AIDetector | None) -> dic
     }
 
 
+def run_claims(paragraphs: list[dict]) -> dict:
+    """Claims that may need a source. Local only; a failure here must not fail the analysis."""
+    try:
+        return find_claims(paragraphs)
+    except Exception:
+        logger.exception("Claim detection failed")
+        return {"claims": [], "cited_sentences": 0, "has_references": False}
+
+
 def analyse_document(paragraphs: list[dict], use_ai: bool = False) -> dict:
     grammar = run_grammar(paragraphs, build_grammar_checker(use_ai))
     ai = run_ai_detection(paragraphs, build_ai_detector())
     total_words = sum(len(p["text"].split()) for p in paragraphs)
-    return {"grammar": grammar, "ai_detection": ai, "word_count": total_words}
+    return {"grammar": grammar, "ai_detection": ai, "word_count": total_words, "citations": run_claims(paragraphs)}

@@ -48,6 +48,15 @@ class Settings(BaseSettings):
     # Parallel AI requests per document; keeps long documents fast without flooding the API.
     ai_max_concurrency: int = 4
 
+    # Source search and the originality check (OpenAlex, Crossref, Wikipedia). They run only when the
+    # user asks. OpenAlex works without a key on a small daily allowance; a free key raises it.
+    # Read from OPENALEX_API_KEY, without the LEXIS_ prefix.
+    citations_enabled: bool = True
+    openalex_api_key: str = Field(default="", validation_alias="OPENALEX_API_KEY")
+    # Contact (URL or email of whoever runs this server) added to the User-Agent sent to Wikipedia,
+    # OpenAlex and Crossref; Wikimedia gives identified clients higher rate limits. Never a user's address.
+    http_contact: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

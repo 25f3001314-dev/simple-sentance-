@@ -45,6 +45,14 @@ docker run -d -p 8010:8010 erikvl87/languagetool
 export LEXIS_LANGUAGETOOL_URL=http://localhost:8010
 ```
 
+Optional, citations and originality (on by default, free indexes):
+
+```bash
+export OPENALEX_API_KEY=...            # free key from openalex.org; without it ~100 searches/day
+export LEXIS_HTTP_CONTACT=ops@example.org  # operator contact for the User-Agent (higher Wikipedia limits)
+export LEXIS_CITATIONS_ENABLED=false   # turn the Sources endpoints off
+```
+
 ## Tests
 
 ```bash
@@ -56,9 +64,10 @@ cd frontend && npm run build && npm run lint
 
 | Path | What it holds |
 | --- | --- |
-| `backend/app/api` | HTTP routes (auth, documents) |
+| `backend/app/api` | HTTP routes (auth, documents, citations) |
 | `backend/app/services/documents` | Upload validation, text extraction, segmentation |
 | `backend/app/services/grammar` | Grammar engines behind one interface |
+| `backend/app/services/citations` | Claims needing a source, source search, originality check |
 | `backend/app/services/ai_detection` | AI-detector interface (detectors land in Phase 5) |
 | `frontend/src/pages` | Landing, login, dashboard, upload, workspace, settings, methodology |
 | `frontend/src/features` | Auth state and document-analysis UI pieces |

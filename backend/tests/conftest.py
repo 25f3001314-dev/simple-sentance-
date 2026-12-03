@@ -10,6 +10,7 @@ os.environ["LEXIS_UPLOAD_DIR"] = f"{_tmp}/uploads"
 os.environ["LEXIS_LANGUAGETOOL_URL"] = ""
 # Never call the real AI provider from tests, even if backend/.env holds a key.
 os.environ["SARVAM_API_KEY"] = ""
+os.environ["OPENALEX_API_KEY"] = ""
 
 from fastapi.testclient import TestClient  # noqa: E402
 
