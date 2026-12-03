@@ -41,9 +41,12 @@ export interface GrammarIssue {
 }
 
 export interface WritingContext {
-  document: { domain: string; topic: string; english_variety: string; key_terms: string[] }
+  document: { domain: string; topic: string; english_variety: string; tone?: string; key_terms: string[] }
   key_points: Record<string, string[]>
 }
+
+export type RewriteGoal = 'clearer' | 'concise' | 'professional' | 'natural'
+export interface RewriteResult { original: string; goal: RewriteGoal; rewrites: { text: string; explanation: string }[] }
 
 export interface ParagraphDetection { paragraph_index: number; ai_probability: number | null; reason: string | null }
 
@@ -140,4 +143,7 @@ export const api = {
   },
   reanalyzeDocument: (id: number) => request<DocumentSummary>(`/api/documents/${id}/reanalyze`, { method: 'POST' }),
   deleteDocument: (id: number) => request<void>(`/api/documents/${id}`, { method: 'DELETE' }),
+  /** Explicit user request: sends this passage and its paragraph to the AI provider. */
+  rewrite: (id: number, body: { paragraph_index: number; start: number; end: number; goal: RewriteGoal }) =>
+    request<RewriteResult>(`/api/documents/${id}/rewrite`, { method: 'POST', body: JSON.stringify(body) }),
 }

@@ -21,6 +21,27 @@ export const CATEGORY_STYLES: Record<GrammarIssue['category'], { label: string; 
   clarity: { label: 'Clarity', mark: 'decoration-sky-500 bg-sky-50', dot: 'bg-sky-500' },
 }
 
+const overlaps = (a: GrammarIssue, b: GrammarIssue) =>
+  a.paragraph_index === b.paragraph_index && a.offset < b.offset + b.length && b.offset < a.offset + a.length
+
+/** Issues covered by an accepted rewrite: the rewrite replaces them. */
+export const isSuperseded = (issue: GrammarIssue, rewrites: GrammarIssue[]) => rewrites.some((r) => overlaps(issue, r))
+
+/** Accepted rewrites first, then the issues they don't cover. */
+export function withRewrites(issues: GrammarIssue[], rewrites: GrammarIssue[]): GrammarIssue[] {
+  return [...rewrites, ...issues.filter((i) => !isSuperseded(i, rewrites))]
+}
+
+/** Character span of the sentence containing [offset, offset+length) in `text`. */
+export function sentenceAround(text: string, offset: number, length: number): [number, number] {
+  let start = offset
+  while (start > 0 && !/[.!?]\s/.test(text.slice(start - 2, start))) start--
+  let end = offset + length
+  const next = text.slice(end).search(/[.!?](\s|$)/)
+  end = next === -1 ? text.length : end + next + 1
+  return [start, end]
+}
+
 /** Drop issues that overlap an earlier one so highlights never nest. */
 export function nonOverlapping(issues: GrammarIssue[]): GrammarIssue[] {
   const sorted = [...issues].sort((a, b) => a.offset - b.offset || b.length - a.length)

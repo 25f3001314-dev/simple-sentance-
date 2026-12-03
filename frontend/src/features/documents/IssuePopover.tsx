@@ -14,9 +14,11 @@ interface Props {
   onAccept: (choice: number) => void
   onDismiss: () => void
   onClose: () => void
+  /** Offered when AI rewriting is available: rewrite the sentence around this issue. */
+  onRewriteSentence?: (rect: DOMRect) => void
 }
 
-export function IssuePopover({ issue, original, context, onAccept, onDismiss, onClose }: Props) {
+export function IssuePopover({ issue, original, context, onAccept, onDismiss, onClose, onRewriteSentence }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const style = CATEGORY_STYLES[issue.category]
   const [best, ...alternatives] = issue.replacements
@@ -87,6 +89,7 @@ export function IssuePopover({ issue, original, context, onAccept, onDismiss, on
       {doc && doc.domain !== 'general' && (
         <p className="mt-2 text-[11px] text-ink/45">
           Checked as <span className="font-medium capitalize text-ink/70">{doc.domain}</span> writing
+          {doc.tone && <> · {doc.tone} tone</>}
           {doc.topic && <> · {doc.topic}</>}
         </p>
       )}
@@ -96,6 +99,12 @@ export function IssuePopover({ issue, original, context, onAccept, onDismiss, on
           <button type="button" onClick={() => onAccept(0)} className="rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white">Accept</button>
         )}
         <button type="button" onClick={onDismiss} className="rounded-full border border-ink/15 px-3 py-1 text-[11px] font-medium">Dismiss</button>
+        {onRewriteSentence && (
+          <button type="button" onClick={() => ref.current && onRewriteSentence(ref.current.getBoundingClientRect())}
+            className="ml-auto rounded-full px-3 py-1 text-[11px] font-medium text-violet-700 hover:bg-violet-50">
+            ✦ Rewrite sentence
+          </button>
+        )}
       </div>
     </div>
   )

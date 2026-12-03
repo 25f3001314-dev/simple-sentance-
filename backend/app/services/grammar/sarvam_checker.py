@@ -15,7 +15,8 @@ is verified before it reaches the user:
   * the replacement must actually differ from the original,
   * whitespace-only "fixes" are dropped (segmentation already normalises spaces,
     so these are always hallucinated),
-  * a fix may not change numbers, or touch a protected technical term,
+  * meaning guard (meaning_guard.py): no changed numbers, negations, citations or
+    protected technical terms; clarity/style edits also may not change certainty,
   * a "spelling" fix must look like the same word (not a different word),
   * fixes the model itself rates as low confidence are dropped,
   * unknown categories are mapped to "grammar".
@@ -23,18 +24,16 @@ is verified before it reaches the user:
 Documents are only sent here when the user opted in for that upload.
 """
 import difflib
-import json
 import logging
-import re
-from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from app.services.grammar.base import GrammarIssue
+from app.services.meaning_guard import meaning_risks
+from app.services.sarvam import MODEL, chat_json, make_client  # noqa: F401  (MODEL re-exported)
 
 logger = logging.getLogger(__name__)
 
-MODEL = "sarvam-105b-conversations"
 # Headings and fragments shorter than this aren't worth an API call.
 MIN_WORDS_FOR_AI = 4
 MAX_ISSUES_PER_PARAGRAPH = 25
@@ -45,15 +44,14 @@ MIN_SPELLING_SIMILARITY = 0.6  # a spelling fix must resemble the original word
 _VALID_CATEGORIES = {"spelling", "grammar", "punctuation", "style", "clarity"}
 _DOMAINS = {"medical", "engineering", "computer science", "science", "law", "business",
             "literature", "education", "social science", "general"}
-_CODE_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
-_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+_TONES = {"formal", "neutral", "informal"}
 
 CONTEXT_PROMPT = """You read the start of a document and describe it for a proofreader.
 Reply with JSON only, in exactly this shape:
 {"domain": "medical|engineering|computer science|science|law|business|literature|education|social science|general",
  "topic": "<what the document is about, at most 12 words>",
  "english_variety": "British|American|unclear",
+ "tone": "formal|neutral|informal",
  "key_terms": ["<technical terms, acronyms, drug/gene/product names and proper nouns copied exactly from the text, at most 30>"]}"""
 
 SYSTEM_PROMPT = """You are a senior copy-editor who knows the subject well (for example a medical journal editor for medical text).
@@ -61,8 +59,9 @@ Find real problems in the paragraph marked PARAGRAPH TO CHECK: spelling, grammar
 Use the document context and neighbouring paragraphs only to understand meaning; never report problems in them.
 Rules:
 - Do NOT report correct text. Do NOT report spacing. Do NOT rewrite for taste.
-- Never change technical terms, names, numbers, units or citations. Keep the document's English variety.
-- Keep the author's meaning exactly; a fix must fit the whole paragraph.
+- Never change technical terms, names, numbers, units or citations. Keep the document's English variety and tone.
+- Keep the author's meaning exactly: never add or drop a fact, a negation, or change how certain a claim is (may/must).
+- A fix must fit the whole paragraph and the sentences around it.
 - Quote the shortest exact span that needs changing.
 
 Reply with JSON only, in exactly this shape:
@@ -83,6 +82,7 @@ class DocumentContext:
     domain: str = "general"
     topic: str = ""
     english_variety: str = "unclear"
+    tone: str = "neutral"
     key_terms: list[str] = field(default_factory=list)
 
 
@@ -98,9 +98,7 @@ class SarvamChecker:
 
     @classmethod
     def from_api_key(cls, api_key: str, timeout_seconds: float = 60.0) -> "SarvamChecker":
-        from sarvamai import SarvamAI  # imported lazily: optional dependency path
-
-        return cls(SarvamAI(api_subscription_key=api_key, timeout=timeout_seconds))
+        return cls(make_client(api_key, timeout_seconds))
 
     # ---- document-level context -------------------------------------------------
 
@@ -117,14 +115,16 @@ class SarvamChecker:
         excerpt = _first_words(full_text, CONTEXT_EXCERPT_WORDS)
         if len(excerpt.split()) < MIN_WORDS_FOR_AI:
             return
-        data = _parse_json(self._chat(CONTEXT_PROMPT, excerpt))
+        data = chat_json(self._client, CONTEXT_PROMPT, excerpt)
         domain = str(data.get("domain", "general")).lower()
         variety = str(data.get("english_variety", "unclear")).capitalize()
+        tone = str(data.get("tone", "neutral")).lower()
         terms = [str(t).strip() for t in data.get("key_terms", []) if isinstance(t, str)]
         self.context = DocumentContext(
             domain=domain if domain in _DOMAINS else "general",
             topic=str(data.get("topic", "")).strip()[:120],
             english_variety=variety if variety in {"British", "American"} else "unclear",
+            tone=tone if tone in _TONES else "neutral",
             # Only keep terms that really occur in the document.
             key_terms=sorted({t for t in terms if 1 < len(t) <= 60 and t in full_text})[:30],
         )
@@ -141,7 +141,7 @@ class SarvamChecker:
     def check(self, paragraph_index: int, text: str) -> list[GrammarIssue]:
         if len(text.split()) < MIN_WORDS_FOR_AI:
             return []
-        data = _parse_json(self._chat(SYSTEM_PROMPT, self._user_message(paragraph_index, text)))
+        data = chat_json(self._client, SYSTEM_PROMPT, self._user_message(paragraph_index, text))
         points = [str(p).strip() for p in data.get("key_points", []) if isinstance(p, str) and p.strip()]
         if points:
             self._key_points[paragraph_index] = points[:3]
@@ -156,6 +156,7 @@ class SarvamChecker:
             lines.append(f"Topic: {ctx.topic}.")
         if ctx.english_variety != "unclear":
             lines.append(f"English variety: {ctx.english_variety} (keep its spellings).")
+        lines.append(f"Tone: {ctx.tone} (keep it).")
         if ctx.key_terms:
             lines.append("Protected terms (never change): " + "; ".join(ctx.key_terms))
         if prev:
@@ -165,15 +166,6 @@ class SarvamChecker:
         lines.append(f"PARAGRAPH TO CHECK:\n{text}")
         return "\n".join(lines)
 
-    def _chat(self, system: str, user: str) -> str:
-        response = self._client.chat.completions(
-            model=MODEL,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            temperature=0,
-            response_format={"type": "json_object"},
-        )
-        return response.choices[0].message.content or ""
-
     # ---- verification -------------------------------------------------------------
 
     def _acceptable(self, original: str, replacement: str, category: str) -> bool:
@@ -181,11 +173,9 @@ class SarvamChecker:
             return False
         if original.split() == replacement.split():  # whitespace-only change
             return False
-        if Counter(_NUMBER.findall(original)) != Counter(_NUMBER.findall(replacement)):
-            return False  # never change numbers
-        for term in self.context.key_terms:
-            if term in original and term not in replacement:
-                return False  # never touch a protected technical term
+        # Grammar fixes may legitimately change "can" -> "could"; rewording may not change certainty.
+        if meaning_risks(original, replacement, self.context.key_terms, strict=category in {"clarity", "style"}):
+            return False
         if category == "spelling":
             similarity = difflib.SequenceMatcher(None, original.lower(), replacement.lower()).ratio()
             if similarity < MIN_SPELLING_SIMILARITY:
@@ -246,16 +236,3 @@ def _first_words(text: str, n: int) -> str:
 def _last_words(text: str, n: int) -> str:
     return " ".join(text.split()[-n:])
 
-
-def _parse_json(raw: str) -> dict:
-    """Extract the JSON object from a model reply, tolerating code fences and think blocks."""
-    cleaned = _CODE_FENCE.sub("", _THINK_BLOCK.sub("", raw)).strip()
-    start, end = cleaned.find("{"), cleaned.rfind("}")
-    if start == -1 or end == -1:
-        return {}
-    try:
-        data = json.loads(cleaned[start:end + 1])
-    except json.JSONDecodeError:
-        logger.warning("AI proofreader returned invalid JSON")
-        return {}
-    return data if isinstance(data, dict) else {}

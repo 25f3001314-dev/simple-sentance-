@@ -46,5 +46,5 @@ export function HighlightedParagraph({ paragraph, issues, decisions, selectedKey
   }
   parts.push(paragraph.text.slice(cursor))
   // A div (not <p>) because the popover contains block elements.
-  return <div className="leading-8 text-ink/85">{parts}</div>
+  return <div data-paragraph-index={paragraph.index} className="leading-8 text-ink/85">{parts}</div>
 }

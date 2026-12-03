@@ -1,6 +1,8 @@
 """Pydantic request/response schemas for the HTTP API."""
 from datetime import datetime
 
+from typing import Literal
+
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -50,3 +52,21 @@ class DocumentDetail(DocumentSummary):
     error_message: str | None
     paragraphs: list[ParagraphOut]
     analysis: dict | None
+
+
+class RewriteRequest(BaseModel):
+    paragraph_index: int = Field(ge=0)
+    start: int = Field(ge=0)  # character offsets of the passage inside the paragraph
+    end: int = Field(gt=0)
+    goal: Literal["clearer", "concise", "professional", "natural"]
+
+
+class RewriteOption(BaseModel):
+    text: str
+    explanation: str
+
+
+class RewriteResponse(BaseModel):
+    original: str
+    goal: str
+    rewrites: list[RewriteOption]

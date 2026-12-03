@@ -28,3 +28,9 @@
 10. **Headline = share of text in AI-like paragraphs** (Grammarly-style "% of
     text"), plus a word-weighted mean probability kept in the API. Threshold is
     never below 0.5, so tuning can only make the detector more cautious.
+11. **Rewrites are meaning-checked twice, and fail closed** — deterministic guards
+    (numbers, negation, certainty words, citations, protected terms, length per goal)
+    then an independent model call that compares each rewrite with the original.
+    If that check can't run, no rewrite is shown. Rewriting runs only when the user
+    asks for it (selection or "Rewrite sentence"), with a per-user rate limit because
+    each request is a paid API call.

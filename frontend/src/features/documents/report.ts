@@ -1,6 +1,7 @@
 /** Builds downloadable files (Markdown report, corrected text) in the browser. */
 import type { DocumentDetail } from '../../services/api'
-import { applyAccepted, type Decisions } from './issues'
+import type { GrammarIssue } from '../../services/api'
+import { applyAccepted, withRewrites, type Decisions } from './issues'
 
 export function downloadFile(filename: string, content: string, type = 'text/plain') {
   const url = URL.createObjectURL(new Blob([content], { type: `${type};charset=utf-8` }))
@@ -17,8 +18,10 @@ function issuesFor(doc: DocumentDetail, index: number) {
   return (doc.analysis?.grammar.issues ?? []).filter((i) => i.paragraph_index === index)
 }
 
-export function buildCorrectedText(doc: DocumentDetail, decisions: Decisions): string {
-  return doc.paragraphs.map((p) => applyAccepted(p, issuesFor(doc, p.index), decisions)).join('\n\n')
+export function buildCorrectedText(doc: DocumentDetail, decisions: Decisions, rewrites: GrammarIssue[] = []): string {
+  return doc.paragraphs
+    .map((p) => applyAccepted(p, withRewrites(issuesFor(doc, p.index), rewrites.filter((r) => r.paragraph_index === p.index)), decisions))
+    .join('\n\n')
 }
 
 export function buildMarkdownReport(doc: DocumentDetail): string {
@@ -59,6 +62,6 @@ export function downloadReport(doc: DocumentDetail) {
   downloadFile(`${baseName(doc)}-lexis-report.md`, buildMarkdownReport(doc), 'text/markdown')
 }
 
-export function downloadCorrected(doc: DocumentDetail, decisions: Decisions) {
-  downloadFile(`${baseName(doc)}-corrected.txt`, buildCorrectedText(doc, decisions))
+export function downloadCorrected(doc: DocumentDetail, decisions: Decisions, rewrites: GrammarIssue[] = []) {
+  downloadFile(`${baseName(doc)}-corrected.txt`, buildCorrectedText(doc, decisions, rewrites))
 }

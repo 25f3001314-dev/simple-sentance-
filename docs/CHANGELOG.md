@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 — 2026-12-03
+- Rewriting: select text (or use "Rewrite sentence" in a suggestion) and choose
+  Clearer, Shorter, Professional or Natural. Up to three options, each checked for
+  unchanged meaning; accepted rewrites appear in the text and the corrected download.
+- Meaning guard shared by proofreading and rewriting: edits that change numbers,
+  negation, citations or protected terms are dropped; clarity/style edits and rewrites
+  also may not change certainty (may/must).
+- Document context now includes tone (formal / neutral / informal).
+- Landing page credits list only what Lexis actually uses.
+
 ## 0.4.0 — 2026-12-02
 - Click a highlight to get its suggestion right there: best fix, up to two
   alternatives (any can be accepted), explanation, Accept / Dismiss.

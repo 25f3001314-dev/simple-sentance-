@@ -1,6 +1,9 @@
 """Document upload, listing, detail, re-analysis and deletion."""
 import logging
 import secrets
+import threading
+import time
+from collections import defaultdict, deque
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, UploadFile, status
 from sqlalchemy import select
@@ -10,16 +13,37 @@ from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.db import SessionLocal, get_db
 from app.models import Document, User
-from app.schemas import DocumentDetail, DocumentSummary, ParagraphOut
+from app.schemas import (DocumentDetail, DocumentSummary, ParagraphOut, RewriteOption, RewriteRequest,
+                         RewriteResponse)
 from app.services.analysis import analyse_document
 from app.services.documents.extraction import ExtractionError, extract_text
 from app.services.documents.segmentation import count_words, split_paragraphs
 from app.services.documents.upload_validation import UploadRejected, detect_file_type, sanitize_filename
+from app.services.rewriting import RewriteError, build_rewriter
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
 _READ_CHUNK = 1024 * 1024
+
+# Rewrites call a paid AI service, so each user gets a modest budget.
+REWRITE_LIMIT = 20
+REWRITE_WINDOW_SECONDS = 600
+MAX_REWRITE_CHARS = 1200
+_rewrite_calls: dict[int, deque] = defaultdict(deque)
+_rewrite_lock = threading.Lock()
+
+
+def _take_rewrite_slot(user_id: int) -> bool:
+    now = time.monotonic()
+    with _rewrite_lock:
+        calls = _rewrite_calls[user_id]
+        while calls and now - calls[0] > REWRITE_WINDOW_SECONDS:
+            calls.popleft()
+        if len(calls) >= REWRITE_LIMIT:
+            return False
+        calls.append(now)
+        return True
 
 
 def _summary(doc: Document) -> DocumentSummary:
@@ -158,3 +182,33 @@ def delete_document(document_id: int, user: User = Depends(get_current_user), db
     (get_settings().upload_dir / doc.stored_filename).unlink(missing_ok=True)
     db.delete(doc)
     db.commit()
+
+
+@router.post("/{document_id}/rewrite", response_model=RewriteResponse)
+def rewrite_passage(document_id: int, body: RewriteRequest,
+                    user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Rewrite one passage for a goal. Calling this is the user's request to send the passage
+    and its paragraph to the AI provider."""
+    doc = _get_owned(db, user, document_id)
+    paragraphs = {p["index"]: p["text"] for p in (doc.paragraphs or [])}
+    paragraph = paragraphs.get(body.paragraph_index)
+    if paragraph is None or not body.start < body.end <= len(paragraph):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That passage is not in the document.")
+    passage = paragraph[body.start:body.end].strip()
+    if len(passage.split()) < 2 or len(passage) > MAX_REWRITE_CHARS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f"Select between two words and {MAX_REWRITE_CHARS} characters to rewrite.")
+
+    rewriter = build_rewriter()
+    if rewriter is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "AI rewriting is not configured on this server.")
+    if not _take_rewrite_slot(user.id):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Rewrite limit reached. Please try again in a few minutes.")
+
+    context = (((doc.analysis or {}).get("grammar") or {}).get("context") or {}).get("document")
+    try:
+        rewrites = rewriter.rewrite(passage, paragraph, body.goal, context)
+    except RewriteError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    return RewriteResponse(original=passage, goal=body.goal,
+                           rewrites=[RewriteOption(text=r.text, explanation=r.explanation) for r in rewrites])
