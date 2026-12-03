@@ -96,12 +96,12 @@ async function step(name, fn) {
   })
 
   await step('3+4. document opens and grammar proofreading shows suggestions', async () => {
-    await page.getByText('Grammar errors').waitFor({ timeout: 60000 })
-    const writing = page.getByRole('button', { name: /^Writing \(\d+\)$/ })
+    const writing = page.getByRole('button', { name: /^Suggestions \(\d+\)$/ })
+    await writing.waitFor({ timeout: 60000 })
     const n = Number((await writing.textContent()).match(/\d+/)[0])
     assert.ok(n >= 1, `expected grammar suggestions, got ${n}`)
     await page.locator('[data-issue-highlight]').first().click()
-    await page.getByRole('button', { name: 'Accept', exact: true }).first().waitFor()
+    await page.getByRole('button', { name: 'Use suggestion', exact: true }).first().waitFor()
     await shot('03-grammar')
   })
 

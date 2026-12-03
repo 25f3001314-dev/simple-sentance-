@@ -63,11 +63,10 @@ export function IssuePopover({ issue, original, context, onAccept, onDismiss, on
       </div>
 
       {best !== undefined ? (
-        <button type="button" onClick={() => onAccept(0)}
-          className="mt-3 w-full rounded-xl bg-lime-50 px-3 py-2 text-left ring-1 ring-lime-200 transition hover:bg-lime-100">
+        <div className="mt-3 w-full rounded-xl bg-lime-50 px-3 py-2 text-left ring-1 ring-lime-200">
           <span className="block text-[11px] text-ink/45 line-through">{original.length > 80 ? `${original.slice(0, 80)}…` : original}</span>
           <span className="font-semibold text-lime-800">{best}</span>
-        </button>
+        </div>
       ) : (
         <p className="mt-3 text-[13px] text-ink/60">No automatic fix — consider rephrasing.</p>
       )}
@@ -86,10 +85,11 @@ export function IssuePopover({ issue, original, context, onAccept, onDismiss, on
 
       <p className="mt-3 text-[12px] text-ink/60">{issue.message}</p>
 
-      {(keyPoints.length > 0 || paragraph?.role) && (
-        <div className="mt-3 rounded-xl bg-paper p-3">
+      {(keyPoints.length > 0 || paragraph?.role || (doc && doc.domain !== 'general')) && (
+        <details className="mt-3 rounded-xl bg-paper p-3">
+          <summary className="cursor-pointer text-[11px] font-medium text-ink/60">Writing context</summary>
           {paragraph?.role && (
-            <p className="mb-1.5 text-[12px] text-ink/70">
+            <p className="mt-2 text-[12px] text-ink/70">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-ink/40">Paragraph role </span>
               {paragraph.role}
               {paragraph.topic_alignment && (
@@ -108,19 +108,19 @@ export function IssuePopover({ issue, original, context, onAccept, onDismiss, on
               </ul>
             </>
           )}
-        </div>
-      )}
-      {doc && doc.domain !== 'general' && (
-        <p className="mt-2 text-[11px] text-ink/45">
-          Checked as <span className="font-medium capitalize text-ink/70">{doc.domain}</span> writing
-          {doc.tone && <> · {doc.tone} tone</>}
-          {doc.topic && <> · {doc.topic}</>}
-        </p>
+          {doc && doc.domain !== 'general' && (
+            <p className="mt-2 text-[11px] text-ink/45">
+              Checked as <span className="font-medium capitalize text-ink/70">{doc.domain}</span> writing
+              {doc.tone && <> · {doc.tone} tone</>}
+              {doc.topic && <> · {doc.topic}</>}
+            </p>
+          )}
+        </details>
       )}
 
       <div className="mt-3 flex gap-2">
         {best !== undefined && (
-          <button type="button" onClick={() => onAccept(0)} className="rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white">Accept</button>
+          <button type="button" onClick={() => onAccept(0)} className="rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white">Use suggestion</button>
         )}
         <button type="button" onClick={onDismiss} className="rounded-full border border-ink/15 px-3 py-1 text-[11px] font-medium">Dismiss</button>
         {onRewriteSentence && (

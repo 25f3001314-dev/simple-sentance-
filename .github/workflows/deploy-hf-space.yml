@@ -1,0 +1,46 @@
+name: Deploy Hugging Face Space
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - ccr-bf359cca-nshgsu
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-hf-space
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push source to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Set the HF_TOKEN Actions secret with write access to the Space."
+            exit 1
+          fi
+
+          cat > "$RUNNER_TEMP/hf-askpass" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' '__token__' ;;
+            *Password*) printf '%s\n' "$HF_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          EOF
+          chmod 700 "$RUNNER_TEMP/hf-askpass"
+
+          GIT_ASKPASS="$RUNNER_TEMP/hf-askpass" \
+            GIT_TERMINAL_PROMPT=0 \
+            git push https://huggingface.co/spaces/25f3001314/Bachao "$GITHUB_SHA:refs/heads/main"

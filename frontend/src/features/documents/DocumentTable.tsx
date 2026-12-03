@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { DocumentSummary } from '../../services/api'
-import { formatBytes, formatDate, formatPercent } from '../../utils/format'
+import { formatBytes, formatDate, formatDisplayFilename, formatPercent } from '../../utils/format'
 import { StatusBadge } from './StatusBadge'
 
 /** `tab` opens each document on that workspace tab (grammar or sources). */
@@ -15,7 +15,7 @@ export function DocumentTable({ documents, tab }: { documents: DocumentSummary[]
           <Link to={`/app/documents/${d.id}${tab ? `?tab=${tab}` : ''}`} className="flex items-center gap-4 px-5 py-4 transition hover:bg-paper">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-paper text-[10px] font-bold uppercase text-ink/60">{d.file_type}</span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{d.original_filename}</p>
+              <p className="truncate text-sm font-medium">{formatDisplayFilename(d.original_filename)}</p>
               <p className="text-xs text-ink/45">{formatDate(d.created_at)} · {formatBytes(d.size_bytes)}{d.word_count ? ` · ${d.word_count.toLocaleString()} words` : ''}</p>
             </div>
             {d.ai_text_share !== null && (

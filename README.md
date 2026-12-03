@@ -64,10 +64,17 @@ cd frontend && npm run e2e -- --network          # also Find sources + originali
 cd frontend && npm run e2e -- --apis-down        # with the APIs unreachable: clear errors, no fake results
 ```
 
-## Deploying to the Hugging Face Space
+## Hugging Face deployment
 
-The Space builds this repository's `Dockerfile` (port 7860). See
-[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the secrets to set and the push commands.
+Pushes to `main` and `ccr-bf359cca-nshgsu`, or a manual run of the
+**Deploy Hugging Face Space** workflow, deploy to the
+[Bachao Space](https://huggingface.co/spaces/25f3001314/Bachao). Add a
+Hugging Face write token as the GitHub repository Actions secret `HF_TOKEN`;
+the workflow does not read `backend/.env`. The Space's `main` branch must
+remain a fast-forward of the selected GitHub branch.
+
+Secrets the app needs on the Space, manual push commands and post-deploy checks:
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ## Repository layout
 

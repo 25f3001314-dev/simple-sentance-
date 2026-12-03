@@ -18,7 +18,15 @@ detection, GECToR ONNX for grammar).
 Storage on a free Space is not persistent: the SQLite database and uploads live in `/tmp`
 and are lost when the Space restarts. Accounts and documents then have to be created again.
 
-## Push (from a machine with Space write access)
+## Automatic deploy (GitHub Actions)
+
+`.github/workflows/deploy-hf-space.yml` pushes to the Space on every push to `main` or
+`ccr-bf359cca-nshgsu`, and on a manual run. It needs the repository Actions secret
+`HF_TOKEN` (a Hugging Face token with write access to the Space); without it the run fails
+with a clear error and nothing is deployed. The Space's `main` must be a fast-forward of the
+pushed branch.
+
+## Manual push (from a machine with Space write access)
 
 ```bash
 # once: add the Space as a remote (token with write access, from huggingface.co/settings/tokens)
