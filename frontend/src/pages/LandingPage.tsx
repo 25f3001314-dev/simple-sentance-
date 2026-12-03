@@ -69,20 +69,6 @@ export function LandingPage() {
           </a>
         </div>
 
-        {/* Side cards (desktop) */}
-        <div className="glass animate-float-slow absolute left-6 top-56 hidden w-44 rounded-2xl p-4 text-left lg:block">
-          <div className="mb-2 text-ink/40">✎</div>
-          <p className="text-sm font-semibold leading-tight">Turn drafts into polished work.</p>
-          <p className="mt-1 text-[11px] text-ink/50">Check, refine and export.</p>
-        </div>
-        <div className="glass animate-float absolute right-6 top-72 hidden w-44 rounded-2xl p-4 text-left lg:block" style={{ animationDelay: '1s' }}>
-          <div className="mb-2 flex gap-1">
-            {['bg-lime-400', 'bg-violet-400', 'bg-sky-400'].map((c) => <span key={c} className={`size-3 rounded-full ${c}`} />)}
-          </div>
-          <p className="text-sm font-semibold leading-tight">Every issue, explained.</p>
-          <p className="mt-1 text-[11px] text-ink/50">Accept or reject each one.</p>
-        </div>
-
         <div className="mt-6"><HeroVisual /></div>
 
         <div className="flex items-end justify-between pb-10 text-left text-[11px] text-ink/45">

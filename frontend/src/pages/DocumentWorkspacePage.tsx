@@ -14,7 +14,7 @@ import { anchorBelow, RewritePanel, selectionTarget, type RewriteTarget } from '
 import { downloadCorrected, downloadReport } from '../features/documents/report'
 import { StatusBadge } from '../features/documents/StatusBadge'
 import { api, type DocumentDetail, type GrammarIssue, type ParagraphDetection } from '../services/api'
-import { formatPercent } from '../utils/format'
+import { formatDisplayFilename, formatPercent } from '../utils/format'
 
 const POLL_INTERVAL_MS = 1500
 type Tab = 'grammar' | 'ai' | 'sources'
@@ -124,6 +124,12 @@ export function DocumentWorkspacePage() {
       : { target, message: null, ...at })
   }
 
+  const selectIssue = (issue: GrammarIssue) => {
+    setTab('grammar')
+    setSelected(issue)
+    document.getElementById(`para-${issue.paragraph_index}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+
   if (error) return <p className="rounded-2xl bg-red-50 p-6 text-sm text-red-700">{error}</p>
   if (!doc) return <p className="text-sm text-ink/50">Loading document…</p>
 
@@ -132,7 +138,7 @@ export function DocumentWorkspacePage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <Link to="/app/documents" className="text-xs text-ink/50 hover:text-ink">← All documents</Link>
-          <h1 className="mt-1 truncate font-serif text-3xl sm:text-4xl">{doc.original_filename}</h1>
+          <h1 className="mt-1 truncate font-serif text-3xl sm:text-4xl">{formatDisplayFilename(doc.original_filename)}</h1>
           <div className="mt-2 flex items-center gap-3 text-xs text-ink/50">
             <StatusBadge status={doc.status} />
             <span>{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'} · {doc.word_count.toLocaleString()} words</span>
@@ -168,13 +174,6 @@ export function DocumentWorkspacePage() {
 
       {doc.status === 'analyzed' && doc.analysis && (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Grammar errors" value={doc.analysis.grammar.error_count} />
-            <Stat label="Suggestions" value={doc.analysis.grammar.suggestion_count} />
-            <Stat label="AI-like text" value={formatPercent(doc.analysis.ai_detection.ai_text_share)} hint={doc.analysis.ai_detection.status === 'not_configured' ? 'Not available' : 'Estimate'} />
-            <Stat label="Resolved" value={`${issues.filter(isResolved).length}/${issues.length}`} />
-          </div>
-
           {doc.analysis.pages_without_text.length > 0 && (
             <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-800">
               Pages {doc.analysis.pages_without_text.join(', ')} had no selectable text (possibly scanned) and were not analysed.
@@ -198,7 +197,7 @@ export function DocumentWorkspacePage() {
                   ) : (
                   <HighlightedParagraph paragraph={p}
                     issues={withRewrites(issues.filter((x) => x.paragraph_index === p.index), rewrites.filter((r) => r.paragraph_index === p.index))}
-                    decisions={decisions} selectedKey={selected ? issueKey(selected) : null} onSelect={(x) => { setTab('grammar'); setSelected(x) }}
+                    decisions={decisions} selectedKey={selected ? issueKey(selected) : null} onSelect={selectIssue}
                     renderPopover={(x) => (
                       <IssuePopover issue={x} original={p.text.slice(x.offset, x.offset + x.length)} context={writingContext}
                         onAccept={(choice) => decide(x, 'accepted', choice)} onDismiss={() => decide(x, 'rejected')} onClose={closePopover}
@@ -218,7 +217,7 @@ export function DocumentWorkspacePage() {
               <div className="flex rounded-full border border-ink/10 bg-white p-1 text-xs font-medium">
                 {(['grammar', 'sources', 'ai'] as Tab[]).map((t) => (
                   <button key={t} onClick={() => setTab(t)} className={`flex-1 rounded-full py-2 transition ${tab === t ? 'bg-ink text-white' : 'text-ink/60'}`}>
-                    {t === 'grammar' ? `Writing (${openIssues.length})` : t === 'sources' ? `Sources (${claims.length})` : 'AI detection'}
+                    {t === 'grammar' ? `Suggestions (${openIssues.length})` : t === 'sources' ? `Sources (${claims.length})` : 'AI estimate'}
                   </button>
                 ))}
               </div>
@@ -230,12 +229,12 @@ export function DocumentWorkspacePage() {
                       <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-3 py-1 capitalize ${filter === f ? 'bg-ink/10 font-semibold' : 'text-ink/50'}`}>{f === 'all' ? 'All' : `${f}s`}</button>
                     ))}
                   </div>
-                  {openIssues.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-sm text-ink/50">Nothing left to review here. ✦</p>}
+                  {openIssues.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-sm text-ink/50">No suggestions to review.</p>}
                   <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
                     {openIssues.map((issue) => (
                       <IssueCard key={issueKey(issue)} issue={issue} text={doc.paragraphs[issue.paragraph_index]?.text ?? ''}
                         active={selected !== null && issueKey(selected) === issueKey(issue)}
-                        onSelect={() => setSelected(issue)} onDecide={(d) => decide(issue, d)} />
+                        onSelect={() => selectIssue(issue)} />
                     ))}
                   </div>
                 </div>
@@ -286,44 +285,25 @@ export function DocumentWorkspacePage() {
   )
 }
 
-function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
-  return (
-    <div className="rounded-2xl border border-ink/10 bg-white p-4">
-      <p className="text-[11px] text-ink/50">{label}</p>
-      <p className="mt-1 font-serif text-3xl">{value}</p>
-      {hint && <p className="text-[10px] uppercase tracking-wider text-ink/35">{hint}</p>}
-    </div>
-  )
-}
-
-function IssueCard({ issue, text, active, onSelect, onDecide }: {
-  issue: GrammarIssue; text: string; active: boolean; onSelect: () => void; onDecide: (d: 'accepted' | 'rejected') => void
+function IssueCard({ issue, text, active, onSelect }: {
+  issue: GrammarIssue; text: string; active: boolean; onSelect: () => void
 }) {
   const style = CATEGORY_STYLES[issue.category]
   // Make whitespace-only fixes visible (e.g. " ." -> ".").
   const original = text.slice(issue.offset, issue.offset + issue.length).replace(/ /g, '␣')
   return (
-    <div onClick={onSelect} className={`cursor-pointer rounded-2xl border bg-white p-4 transition ${active ? 'border-ink shadow-md' : 'border-ink/10 hover:border-ink/30'}`}>
+    <article className={`rounded-2xl border bg-white p-4 transition ${active ? 'border-ink shadow-md' : 'border-ink/10 hover:border-ink/30'}`}>
       <div className="flex items-center gap-2 text-[11px]">
         <span className={`size-2 rounded-full ${style.dot}`} />
         <span className="font-semibold">{style.label}</span>
-        <span className="text-ink/40">· {issue.severity === 'error' ? 'Error' : 'Suggestion'}</span>
         {issue.source === 'sarvam-ai' && <span className="ml-auto rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">AI</span>}
         {issue.source === 'gector' && <span className="ml-auto rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700">Grammar model</span>}
       </div>
-      <p className="mt-2 text-sm">
+      <button type="button" onClick={onSelect} className="mt-2 w-full rounded-lg text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
         <span className="text-ink/45 line-through">{original.length > 60 ? `${original.slice(0, 60)}…` : original}</span>
-        {issue.replacements[0] !== undefined && <> → <span className="font-semibold text-lime-800">{issue.replacements[0]}</span></>}
-        {issue.replacements.length > 1 && <span className="ml-1 text-[11px] text-ink/40">+{issue.replacements.length - 1} more</span>}
-      </p>
-      <p className="mt-1 text-xs text-ink/55">{issue.message}</p>
-      <div className="mt-3 flex gap-2">
-        {issue.replacements.length > 0 && (
-          <button onClick={(e) => { e.stopPropagation(); onDecide('accepted') }} className="rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white">Accept</button>
-        )}
-        <button onClick={(e) => { e.stopPropagation(); onDecide('rejected') }} className="rounded-full border border-ink/15 px-3 py-1 text-[11px] font-medium">Dismiss</button>
-      </div>
-    </div>
+        {issue.replacements[0] !== undefined && <> <span aria-hidden="true">→</span> <span className="font-semibold text-lime-800">{issue.replacements[0]}</span></>}
+      </button>
+    </article>
   )
 }
 

@@ -4,7 +4,7 @@ import { useAuth } from '../features/auth/AuthContext'
 import { DocumentTable } from '../features/documents/DocumentTable'
 import { UploadDropzone } from '../features/documents/UploadDropzone'
 import { api, type DocumentSummary } from '../services/api'
-import { formatPercent } from '../utils/format'
+import { formatDisplayFilename, formatPercent } from '../utils/format'
 
 const RECENT_LIMIT = 5
 
@@ -31,7 +31,7 @@ export function DashboardPage() {
           { label: 'Analysed', value: docs ? analysed.length : '—' },
           { label: 'Words reviewed', value: docs ? totalWords.toLocaleString() : '—' },
           { label: 'AI-like text (latest)', value: latestScored ? formatPercent(latestScored.ai_text_share) : '—',
-            hint: latestScored ? `${latestScored.original_filename} · ${latestScored.word_count.toLocaleString()} words` : 'No AI analysis yet' },
+            hint: latestScored ? `${formatDisplayFilename(latestScored.original_filename)} · ${latestScored.word_count.toLocaleString()} words` : 'No AI analysis yet' },
         ].map((s) => (
           <div key={s.label} className="rounded-2xl border border-ink/10 bg-white p-4">
             <p className="text-[11px] text-ink/50">{s.label}</p>

@@ -60,6 +60,14 @@ cd backend && .venv/bin/python -m pytest -q
 cd frontend && npm run build && npm run lint
 ```
 
+## Hugging Face deployment
+
+Pushes to `main` and `ccr-bf359cca-nshgsu` deploy to the
+[Bachao Space](https://huggingface.co/spaces/25f3001314/Bachao). Add a
+Hugging Face write token as the GitHub repository Actions secret `HF_TOKEN`;
+the workflow does not read `backend/.env`. The Space's `main` branch must
+remain a fast-forward of the selected GitHub branch.
+
 ## Repository layout
 
 | Path | What it holds |
