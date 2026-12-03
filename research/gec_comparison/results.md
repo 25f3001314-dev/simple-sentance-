@@ -110,3 +110,7 @@ rules-0.5          P  76.8  R   3.5  F0.5  14.8   speed 0.0 ms/sentence
 rules              P  76.8  R   3.5  F0.5  14.8   speed 0.0 ms/sentence
 lexis              P  63.7  R   7.0  F0.5  24.4   speed 33.3 ms/sentence
 ```
+
+## Gramformer
+
+Scores: `final_scores_gramformer.txt` (run `predict.py S gramformer@test`, then `guard_filter.py`, then `score.py`). Summary and decision in docs/GRAMMAR_MODEL_EVALUATION.md.

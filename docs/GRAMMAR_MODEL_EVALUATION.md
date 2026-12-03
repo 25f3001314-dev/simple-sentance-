@@ -190,3 +190,25 @@ and capitalisation after "i.e." and "vs.". That is the 3.2% → 2.4% row above.
   The numbers above are without it.
 - English only. Lexis does no grammar correction for code, tables or
   references.
+
+## Gramformer (checked 2026-12-03, not adopted)
+
+Gramformer's corrector (`prithivida/grammar_error_correcter_v1`, a T5 model that rewrites
+the whole sentence) was run through the same harness, with deterministic beam search
+(5 beams) instead of its sampled beams so results repeat. Its edits were read off the
+rewrite word by word, then the same guards applied.
+
+| Test split | lexis-gector (shipped) | Gramformer | Gramformer + guards |
+| --- | --- | --- | --- |
+| Clean professional sentences changed (lower is better) | **0.8 %** [0.5–1.5] | 23.0 % [20.7–25.5] | 8.7 % [7.2–10.4] |
+| Injected errors fixed exactly (of 778) | 483 | 642 | 451 |
+| Collateral edits elsewhere | **4** | 187 | 53 |
+| JFLEG learner English, F0.5 | 14.3 | **50.0** | 29.8 |
+| Speed per sentence (CPU) | 84 ms | 543 ms | 543 ms |
+
+It fixes much more learner English and spelling, but on the writing Lexis is for it
+changes one sentence in four (one in eleven even with guards), including meaning
+changes ("The committee are meeting today." → "The committee met today."). It is also
+about 6× slower, and its model card says versions up to 1.0 are not for commercial use.
+So it is not integrated; the rule "no rewrite just because another version reads
+better" rules it out.
